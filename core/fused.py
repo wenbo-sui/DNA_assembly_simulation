@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import diffrax
+import jax
 import jax.numpy as jnp
 from jax import Array
 
@@ -58,23 +59,46 @@ def solve(
     atol: float = 1e-14,
     max_steps: int = 100_000,
 ) -> State:
-    """积分到 ts 中每个时间点，返回 字段 -> 时间序列。"""
+    """积分到 ts 中每个时间点，返回 字段 -> 时间序列。
+
+    梯度通过对整个自适应求解过程反向传播得到，其精度受 rtol/atol 限制：
+    默认容差下相对误差可达 1e-3 量级，做参数推断或可辨识性分析时应收紧到 rtol≈1e-11。
+    """
     check_fusable(processes)
     missing = set(state_units(processes)) - set(y0)
     if missing:
         raise WiringError(f"初始状态缺少字段：{sorted(missing)}")
 
     y0 = {k: jnp.asarray(v, dtype=jnp.float64) for k, v in y0.items()}
+    for proc in processes:
+        if hasattr(proc, "validate"):
+            proc.validate(y0, params)
+
+    # 按字段无量纲化：各字段除以自身初始最大幅值。状态量级跨度很大（数密度 ~1e17，
+    # 面积 ~1e-3）时，不缩放会让误差范数和 Newton 迭代失效。atol 因此是相对于字段量级的。
+    scale = {k: _field_scale(v) for k, v in y0.items()}
+    rhs = build_rhs(processes)
+
+    def scaled_rhs(t, u, args):
+        dy = rhs(t, {k: u[k] * scale[k] for k in u}, args)
+        return {k: dy[k] / scale[k] for k in dy}
+
     sol = diffrax.diffeqsolve(
-        diffrax.ODETerm(build_rhs(processes)),
+        diffrax.ODETerm(scaled_rhs),
         diffrax.Kvaerno5(),
         t0=ts[0],
         t1=ts[-1],
         dt0=None,
-        y0=y0,
+        y0={k: v / scale[k] for k, v in y0.items()},
         args=params,
         saveat=diffrax.SaveAt(ts=ts),
         stepsize_controller=diffrax.PIDController(rtol=rtol, atol=atol),
         max_steps=max_steps,
     )
-    return sol.ys
+    return {k: v * scale[k] for k, v in sol.ys.items()}
+
+
+def _field_scale(v: Array) -> Array:
+    """字段的特征量级（常数，不参与求导）。全零字段取 1。"""
+    m = jax.lax.stop_gradient(jnp.max(jnp.abs(v))) if v.size else jnp.asarray(0.0)
+    return jnp.where(m > 0, m, 1.0)

@@ -1,7 +1,7 @@
-"""唯一对外入口：run(config) -> 结果表。
+"""唯一对外入口：run(config) -> xarray.Dataset。
 
-配置格式见 configs/phase1_membrane.json。过程用 "模块路径:类名" 指定，
-新增插件只需改配置，不需要改本文件。
+配置格式见 configs/。过程用 "模块:类名" 或 {"spec": "模块:类名", "config": {...}} 指定；
+数组型初始状态由 initializers（"模块:函数"）生成。新增插件只改配置，不改本文件。
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Any
 
 import jax.numpy as jnp
 import numpy as np
-import pandas as pd
+import xarray as xr
 
 from core.fused import solve, state_units
 from core.params import ParamRegistry
@@ -25,11 +25,16 @@ from core.units import WiringError, to_internal
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def load_process(spec: str) -> Process:
-    module_name, _, cls_name = spec.partition(":")
-    if not cls_name:
-        raise WiringError(f"过程应写成 '模块:类名'，得到 {spec!r}")
-    proc = getattr(importlib.import_module(module_name), cls_name)()
+def _import(spec: str):
+    module_name, _, attr = spec.partition(":")
+    if not attr:
+        raise WiringError(f"应写成 '模块:名称'，得到 {spec!r}")
+    return getattr(importlib.import_module(module_name), attr)
+
+
+def load_process(entry: str | dict[str, Any]) -> Process:
+    spec, kwargs = (entry, {}) if isinstance(entry, str) else (entry["spec"], entry.get("config", {}))
+    proc = _import(spec)(**kwargs)
     if not isinstance(proc, Process):
         raise WiringError(f"{spec} 没有实现 Process 接口")
     return proc
@@ -50,23 +55,48 @@ def _load_config(config: dict[str, Any] | str | Path) -> dict[str, Any]:
     return json.loads(Path(config).read_text())
 
 
-def run(config: dict[str, Any] | str | Path) -> pd.DataFrame:
-    cfg = _load_config(config)
-    processes = [load_process(s) for s in cfg["processes"]]
+def _initial_state(cfg: dict[str, Any], units: dict[str, str], registry: ParamRegistry) -> dict:
+    """合并显式状态与初始化器的输出，并换算到过程声明的内部单位。"""
+    raw: dict[str, tuple[Any, str, str]] = {}  # key -> (value, unit, 来源说明)
+    for key, entry in cfg.get("state", {}).items():
+        raw[key] = (entry["value"], entry["unit"], "state")
+    for init in cfg.get("initializers", []):
+        produced = _import(init["from"])(registry=registry, **init.get("args", {}))
+        for key, (value, unit) in produced.items():
+            if key in raw:
+                raise WiringError(f"字段 {key!r} 被重复初始化（{raw[key][2]} 与 {init['from']}）")
+            raw[key] = (value, unit, init["from"])
 
-    # 接线：状态字段与参数都换算到过程声明的内部单位
-    units = state_units(processes)
-    unknown = set(cfg["state"]) - set(units)
+    unknown = set(raw) - set(units)
     if unknown:
         raise WiringError(f"配置中的状态字段没有任何过程使用：{sorted(unknown)}")
     y0 = {}
     for key, unit in units.items():
-        if key not in cfg["state"]:
+        if key not in raw:
             raise WiringError(f"初始状态缺少字段 {key!r}")
-        entry = cfg["state"][key]
-        y0[key] = to_internal(entry["value"], entry["unit"], unit, f"状态 {key}")
+        value, src_unit, _ = raw[key]
+        factor = to_internal(1.0, src_unit, unit, f"状态 {key}")
+        y0[key] = np.asarray(value, dtype=np.float64) * factor
+    return y0
 
+
+def _to_dataset(ts, fields: dict[str, Any], units: dict[str, str]) -> xr.Dataset:
+    data_vars = {}
+    for key, val in fields.items():
+        arr = np.asarray(val)
+        dims = ("t",) if arr.ndim == 1 else ("t", f"{key.split('/')[0]}/bin")
+        data_vars[key] = xr.Variable(dims, arr, attrs={"units": units.get(key, "")})
+    return xr.Dataset(data_vars, coords={"t": ("t", np.asarray(ts), {"units": "s"})})
+
+
+def run(config: dict[str, Any] | str | Path) -> xr.Dataset:
+    cfg = _load_config(config)
+    processes = [load_process(e) for e in cfg["processes"]]
     registry = ParamRegistry.from_dict(cfg["params"])
+
+    units = state_units(processes)
+    y0 = _initial_state(cfg, units, registry)
+
     required: dict[str, str] = {}
     for proc in processes:
         required.update(proc.parameters)
@@ -80,19 +110,20 @@ def run(config: dict[str, Any] | str | Path) -> pd.DataFrame:
         raise NotImplementedError("编排路径（含随机过程或事件）在第二阶段实现")
     ys = solve(processes, y0, params, ts, **cfg.get("solver", {}))
 
-    df = pd.DataFrame({"t": np.asarray(ts), **{k: np.asarray(v) for k, v in ys.items()}})
+    fields = dict(ys)
+    all_units = dict(units)
     for proc in sorted(processes, key=lambda p: p.name):
         if hasattr(proc, "derived"):
-            for key, val in proc.derived(ys, params).items():
-                df[key] = np.asarray(val)
+            fields.update(proc.derived(ys, params))
+            all_units.update(getattr(proc, "derived_units", {}))
 
+    ds = _to_dataset(ts, fields, all_units)
     y0_arr = {k: jnp.asarray(v) for k, v in y0.items()}
-    df.attrs = {
+    ds.attrs = {
         "path": "fused",
-        "units": {**units, "t": "s", **{k: u for p in processes for k, u in getattr(p, "derived_units", {}).items()}},
-        "timescales_s": {p.name: float(p.timescale(y0_arr, params)) for p in processes},
+        "timescales_s": json.dumps({p.name: float(p.timescale(y0_arr, params)) for p in processes}),
         "config_sha256": hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest(),
         "git_commit": _git_commit(),
-        "seed": cfg.get("seed"),
+        "seed": str(cfg.get("seed")),
     }
-    return df
+    return ds

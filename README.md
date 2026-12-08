@@ -26,12 +26,13 @@ cmake --build project/.oxdna/build -j
 
 ```bash
 poetry run pytest                                   # 解析解、守恒、梯度、端到端测试
-poetry run python -c "from core.run import run; print(run('configs/phase1_membrane.json'))"
+poetry run python -c "from core.run import run; print(run('configs/phase1_membrane.json'))"      # 单个代表性囊泡
+poetry run python -c "from core.run import run; print(run('configs/phase1_population.json'))"    # 分档群体 + 分裂
 ```
 
 `run(config)` 是唯一入口：读取 JSON 配置（过程、初始状态、带来源的参数），
-单位在接线时由 pint 换算，然后走融合路径（diffrax 刚性求解，可求梯度），返回 pandas 结果表，
-`df.attrs` 中记录单位、各过程特征时间、配置哈希与 git 提交号。
+单位在接线时由 pint 换算，然后走融合路径（diffrax 刚性求解，可求梯度），返回 `xarray.Dataset`（群体字段维度为 `t × pop/bin`），
+`attrs` 中记录各过程特征时间、配置哈希与 git 提交号，各变量的 `attrs['units']` 记录单位。
 
 新增插件：在 `plugins/<族>/` 下写 `physics.py`（纯 JAX 函数）和 `process.py`（声明端口、单位、参数），
 在配置的 `processes` 里写 `"模块:类名"`，不改 `core/`。

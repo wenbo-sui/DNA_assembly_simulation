@@ -1,0 +1,116 @@
+{
+  "description": "第一阶段：100 nm 油酸囊泡群体（对数正态，1 mM 膜脂）+ 投加 1 mM 胶束；分档群体平衡 + ν 驱动二分裂",
+  "seed": 0,
+  "processes": [
+    "plugins.membrane.process:SectionalMicelleIncorporation",
+    "plugins.membrane.process:SectionalOsmoticVolume",
+    {
+      "spec": "plugins.population.process:BinaryFission",
+      "config": {
+        "bins_per_halving": 4
+      }
+    },
+    "plugins.population.process:PopulationSummary"
+  ],
+  "state": {
+    "env/micelle_lipid": {
+      "value": 1.0,
+      "unit": "mM"
+    }
+  },
+  "initializers": [
+    {
+      "from": "plugins.population.init:lognormal_vesicles",
+      "args": {
+        "median_diameter_nm": 100,
+        "sigma_ln_diameter": 0.2,
+        "lipid_mM": 1.0,
+        "bins_per_halving": 4,
+        "halvings_below": 6,
+        "halvings_above": 4
+      }
+    }
+  ],
+  "params": {
+    "k_inc": {
+      "value": 0.01,
+      "unit": "1/(mM*s)",
+      "source": "estimate",
+      "ref": "占位值：使生长特征时间约 100 s；待用浊度/FRET 数据拟合",
+      "prior": {
+        "dist": "lognormal",
+        "median": 0.01,
+        "sigma_log10": 1.0
+      }
+    },
+    "a_lipid": {
+      "value": 0.15,
+      "unit": "nm**2",
+      "source": "estimate",
+      "ref": "脂肪酸头基面积约 0.3 nm²，双层中每分子贡献一半",
+      "prior": {
+        "dist": "normal",
+        "mean": 0.15,
+        "sd": 0.03
+      }
+    },
+    "P_f": {
+      "value": 10.0,
+      "unit": "um/s",
+      "source": "estimate",
+      "ref": "占位值：脂肪酸膜水通透性高，待查文献",
+      "prior": {
+        "dist": "lognormal",
+        "median": 10.0,
+        "sigma_log10": 1.0
+      }
+    },
+    "v_w": {
+      "value": 18.0,
+      "unit": "cm**3/mol",
+      "source": "literature",
+      "ref": "水的摩尔体积"
+    },
+    "c_out": {
+      "value": 200.0,
+      "unit": "mM",
+      "source": "estimate",
+      "ref": "外部缓冲液渗透浓度，按实际缓冲液修改"
+    },
+    "f_max": {
+      "value": 0.05,
+      "unit": "1/s",
+      "source": "estimate",
+      "ref": "占位值：分裂一旦触发约 20 s 完成；待用显微分裂计数拟合",
+      "prior": {
+        "dist": "lognormal",
+        "median": 0.05,
+        "sigma_log10": 1.0
+      }
+    },
+    "nu_c": {
+      "value": 0.6,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "占位值：ν 低于此值时囊泡显著偏离球形而易于分裂；几何上限 1/√2（子囊泡不能超过球形）",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.4,
+        "high": 0.707
+      }
+    },
+    "nu_width": {
+      "value": 0.05,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "判据的平滑宽度；越小越接近硬阈值"
+    }
+  },
+  "time": {
+    "t_end": {
+      "value": 20,
+      "unit": "min"
+    },
+    "n_points": 121
+  }
+}
