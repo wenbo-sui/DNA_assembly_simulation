@@ -80,11 +80,12 @@ def _initial_state(cfg: dict[str, Any], units: dict[str, str], registry: ParamRe
     return y0
 
 
-def _to_dataset(ts, fields: dict[str, Any], units: dict[str, str]) -> xr.Dataset:
+def _to_dataset(ts, fields: dict[str, Any], units: dict[str, str], dims_of: dict[str, str]) -> xr.Dataset:
+    """一维字段维度为 t；二维字段为 (t, 维度)，维度名默认取 "<前缀>/bin"，可由过程的 derived_dims 指定。"""
     data_vars = {}
     for key, val in fields.items():
         arr = np.asarray(val)
-        dims = ("t",) if arr.ndim == 1 else ("t", f"{key.split('/')[0]}/bin")
+        dims = ("t",) if arr.ndim == 1 else ("t", dims_of.get(key, f"{key.split('/')[0]}/bin"))
         data_vars[key] = xr.Variable(dims, arr, attrs={"units": units.get(key, "")})
     return xr.Dataset(data_vars, coords={"t": ("t", np.asarray(ts), {"units": "s"})})
 
@@ -112,12 +113,14 @@ def run(config: dict[str, Any] | str | Path) -> xr.Dataset:
 
     fields = dict(ys)
     all_units = dict(units)
+    dims_of: dict[str, str] = {}
     for proc in sorted(processes, key=lambda p: p.name):
         if hasattr(proc, "derived"):
             fields.update(proc.derived(ys, params))
             all_units.update(getattr(proc, "derived_units", {}))
+            dims_of.update(getattr(proc, "derived_dims", {}))
 
-    ds = _to_dataset(ts, fields, all_units)
+    ds = _to_dataset(ts, fields, all_units, dims_of)
     y0_arr = {k: jnp.asarray(v) for k, v in y0.items()}
     ds.attrs = {
         "path": "fused",
