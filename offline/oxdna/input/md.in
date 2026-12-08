@@ -1,0 +1,23 @@
+# 第 2 步：分子动力学（Langevin/John 恒温器）
+backend = CPU
+sim_type = MD
+interaction_type = DNA2
+salt_concentration = 0.5
+T = 300K
+steps = 100000
+dt = 0.003
+thermostat = john
+newtonian_steps = 103
+diff_coeff = 2.5
+verlet_skin = 0.05
+refresh_vel = 1
+
+topology = topology.top
+conf_file = relaxed.dat
+lastconf_file = last_conf.dat
+trajectory_file = trajectory.dat
+energy_file = energy.dat
+print_conf_interval = 10000
+print_energy_every = 1000
+restart_step_counter = 1
+time_scale = linear

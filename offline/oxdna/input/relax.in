@@ -1,0 +1,23 @@
+# 第 1 步：MC 弛豫，消除随机初始构型中的重叠/拉伸键
+backend = CPU
+sim_type = MC
+ensemble = NVT
+interaction_type = DNA2
+salt_concentration = 0.5
+max_backbone_force = 5
+max_backbone_force_far = 10
+T = 300K
+steps = 2000
+delta_translation = 0.1
+delta_rotation = 0.1
+verlet_skin = 0.5
+
+topology = topology.top
+conf_file = generated.dat
+lastconf_file = relaxed.dat
+trajectory_file = relax_trajectory.dat
+energy_file = relax_energy.dat
+print_conf_interval = 1000
+print_energy_every = 200
+restart_step_counter = 1
+time_scale = linear
