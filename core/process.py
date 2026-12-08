@@ -39,3 +39,9 @@ class HasDerived(Protocol):
     def derived(self, state: State, params: Params) -> State:
         """只读派生量（Step），如约化体积。"""
         ...
+
+
+class HasValidate(Protocol):
+    def validate(self, state: State, params: Params) -> None:
+        """在积分前用具体的初始状态检查前提条件（如网格），不满足时抛出 WiringError。"""
+        ...
