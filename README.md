@@ -54,7 +54,7 @@ poetry run python offline/oxdna/run_minimal.py          # 默认盒子边长 20�
 | --- | --- |
 | `core/` | 参数注册表、过程接口、融合路径、`run` 入口（新增组分时不改） |
 | `plugins/<族>/` | 各插件：`physics.py` + `process.py` |
-| `observables/` | 观测模型（浊度、DLS 等，待写） |
+| `observables/` | 观测模型：薄球壳 RGD 光学、浊度、DLS（Z-average / PDI）、噪声模型 |
 | `configs/` | 实验配置 JSON |
 | `analysis/` | 推断与敏感性脚本（待写） |
 | `offline/oxdna/` | oxDNA 输入与运行脚本 |

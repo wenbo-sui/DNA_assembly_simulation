@@ -1,5 +1,5 @@
 {
-  "description": "第一阶段：100 nm 油酸囊泡群体（对数正态，1 mM 膜脂）+ 投加 1 mM 胶束；分档群体平衡 + ν 驱动二分裂",
+  "description": "第一阶段：100 nm 油酸囊泡群体（对数正态，1 mM 膜脂）+ 投加 1 mM 胶束；分档群体平衡 + ν 驱动二分裂；观测：浊度（400 nm，1 cm）与 DLS（633 nm，173°）",
   "seed": 0,
   "processes": [
     "plugins.membrane.process:SectionalMicelleIncorporation",
@@ -10,7 +10,21 @@
         "bins_per_halving": 4
       }
     },
-    "plugins.population.process:PopulationSummary"
+    "plugins.population.process:PopulationSummary",
+    {
+      "spec": "observables.turbidity:Turbidity",
+      "config": {
+        "wavelength_nm": 400,
+        "path_length_cm": 1
+      }
+    },
+    {
+      "spec": "observables.dls:DLS",
+      "config": {
+        "wavelength_nm": 633,
+        "angle_deg": 173
+      }
+    }
   ],
   "state": {
     "env/micelle_lipid": {
@@ -104,6 +118,34 @@
       "unit": "dimensionless",
       "source": "estimate",
       "ref": "判据的平滑宽度；越小越接近硬阈值"
+    },
+    "ri_medium": {
+      "value": 1.333,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "水的折射率（可见光；400 nm 处约 1.343，缓冲液略高）"
+    },
+    "ri_membrane": {
+      "value": 1.45,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "脂双层折射率文献范围约 1.44–1.48；脂肪酸膜待确认",
+      "prior": {
+        "dist": "uniform",
+        "low": 1.43,
+        "high": 1.49
+      }
+    },
+    "d_membrane": {
+      "value": 4.0,
+      "unit": "nm",
+      "source": "estimate",
+      "ref": "脂肪酸双层厚度约 3.5–4 nm",
+      "prior": {
+        "dist": "normal",
+        "mean": 4.0,
+        "sd": 0.5
+      }
     }
   },
   "time": {
