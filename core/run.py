@@ -10,14 +10,16 @@ import hashlib
 import importlib
 import json
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import jax.numpy as jnp
 import numpy as np
 import xarray as xr
+from jax import Array
 
-from core.fused import solve, state_units
+from core.fused import solve, state_units, validate
 from core.params import ParamRegistry
 from core.process import Process
 from core.units import WiringError, to_internal
@@ -90,9 +92,38 @@ def _to_dataset(ts, fields: dict[str, Any], units: dict[str, str], dims_of: dict
     return xr.Dataset(data_vars, coords={"t": ("t", np.asarray(ts), {"units": "s"})})
 
 
-def run(config: dict[str, Any] | str | Path) -> xr.Dataset:
+@dataclass
+class Prepared:
+    """接线完成的模型：过程、内部单位下的初始状态与参数、输出时间点。"""
+
+    config: dict[str, Any]
+    processes: list[Process]
+    registry: ParamRegistry
+    param_units: dict[str, str]  # 参数名 -> 内部单位
+    y0: dict[str, np.ndarray]
+    params: dict[str, Array]
+    ts: Array
+    state_units: dict[str, str]
+
+    def simulate(self, params: dict[str, Array] | None = None, ts: Array | None = None) -> dict[str, Array]:
+        """参数 → 所有状态与派生量的时间序列。纯 JAX，可求梯度，可 jit。
+
+        params 只需给出要覆盖的条目（内部单位）。
+        """
+        p = {**self.params, **(params or {})}
+        ys = solve(self.processes, self.y0, p, self.ts if ts is None else ts, **self.config.get("solver", {}))
+        fields = dict(ys)
+        for proc in sorted(self.processes, key=lambda q: q.name):
+            if hasattr(proc, "derived"):
+                fields.update(proc.derived(ys, p))
+        return fields
+
+
+def prepare(config: dict[str, Any] | str | Path) -> Prepared:
     cfg = _load_config(config)
     processes = [load_process(e) for e in cfg["processes"]]
+    if any(not p.differentiable for p in processes):
+        raise NotImplementedError("编排路径（含随机过程或事件）在第二阶段实现")
     registry = ParamRegistry.from_dict(cfg["params"])
 
     units = state_units(processes)
@@ -106,27 +137,29 @@ def run(config: dict[str, Any] | str | Path) -> xr.Dataset:
     t_cfg = cfg["time"]
     t_end = to_internal(t_cfg["t_end"]["value"], t_cfg["t_end"]["unit"], "s", "time.t_end")
     ts = jnp.linspace(0.0, t_end, int(t_cfg["n_points"]))
+    validate(processes, y0, params)
+    return Prepared(cfg, processes, registry, required, y0, params, ts, units)
 
-    if any(not p.differentiable for p in processes):
-        raise NotImplementedError("编排路径（含随机过程或事件）在第二阶段实现")
-    ys = solve(processes, y0, params, ts, **cfg.get("solver", {}))
 
-    fields = dict(ys)
-    all_units = dict(units)
+def run(config: dict[str, Any] | str | Path) -> xr.Dataset:
+    model = prepare(config)
+    fields = model.simulate()
+
+    all_units = dict(model.state_units)
     dims_of: dict[str, str] = {}
-    for proc in sorted(processes, key=lambda p: p.name):
-        if hasattr(proc, "derived"):
-            fields.update(proc.derived(ys, params))
-            all_units.update(getattr(proc, "derived_units", {}))
-            dims_of.update(getattr(proc, "derived_dims", {}))
+    for proc in model.processes:
+        all_units.update(getattr(proc, "derived_units", {}))
+        dims_of.update(getattr(proc, "derived_dims", {}))
 
-    ds = _to_dataset(ts, fields, all_units, dims_of)
-    y0_arr = {k: jnp.asarray(v) for k, v in y0.items()}
+    ds = _to_dataset(model.ts, fields, all_units, dims_of)
+    y0_arr = {k: jnp.asarray(v) for k, v in model.y0.items()}
     ds.attrs = {
         "path": "fused",
-        "timescales_s": json.dumps({p.name: float(p.timescale(y0_arr, params)) for p in processes}),
-        "config_sha256": hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest(),
+        "timescales_s": json.dumps(
+            {p.name: float(p.timescale(y0_arr, model.params)) for p in model.processes}
+        ),
+        "config_sha256": hashlib.sha256(json.dumps(model.config, sort_keys=True).encode()).hexdigest(),
         "git_commit": _git_commit(),
-        "seed": str(cfg.get("seed")),
+        "seed": str(model.config.get("seed")),
     }
     return ds

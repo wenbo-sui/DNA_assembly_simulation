@@ -37,6 +37,15 @@ poetry run python -c "from core.run import run; print(run('configs/phase1_popula
 新增插件：在 `plugins/<族>/` 下写 `physics.py`（纯 JAX 函数）和 `process.py`（声明端口、单位、参数），
 在配置的 `processes` 里写 `"模块:类名"`，不改 `core/`。
 
+### 推断流程（模拟数据）
+
+```bash
+poetry run python analysis/run_phase1_synthetic.py      # 约 4 分钟，输出 output/analysis/phase1_synthetic/
+```
+
+用模型生成带噪声的浊度与 DLS 数据（配置 `configs/phase1_synthetic_fit.json`），拟合两组胶束投加量、留出一组检验预测，
+再对每个参数做 profile likelihood，判断可辨识性。拿到真实数据后，只需把数据表换成 `data/processed/` 下的整洁表格。
+
 ## 离线：oxDNA 最小示例
 
 两条互补 10-nt 单链（`ACGTACGTAC` / `GTACGTACGT`），oxDNA2 模型，300 K，0.5 M 盐：
@@ -56,7 +65,7 @@ poetry run python offline/oxdna/run_minimal.py          # 默认盒子边长 20�
 | `plugins/<族>/` | 各插件：`physics.py` + `process.py` |
 | `observables/` | 观测模型：薄球壳 RGD 光学、浊度、DLS（Z-average / PDI）、噪声模型 |
 | `configs/` | 实验配置 JSON |
-| `analysis/` | 推断与敏感性脚本（待写） |
+| `analysis/` | 推断：先验变换、多实验似然、MAP/MLE、Laplace、profile likelihood、模拟数据 |
 | `offline/oxdna/` | oxDNA 输入与运行脚本 |
 | `data/raw/`、`data/processed/` | 原始数据（只读）与清洗后的表格 |
 | `tests/` | pytest |
