@@ -1,0 +1,44 @@
+{
+  "description": "第一阶段：100 nm 油酸囊泡（1 mM 膜脂）+ 投加 1 mM 胶束，平均场膜生长与渗透体积",
+  "seed": 0,
+  "processes": [
+    "plugins.membrane.process:MicelleIncorporation",
+    "plugins.membrane.process:OsmoticVolume"
+  ],
+  "state": {
+    "env/micelle_lipid": {"value": 1.0, "unit": "mM"},
+    "ves/area": {"value": 0.031416, "unit": "um**2"},
+    "ves/volume": {"value": 5.236e-4, "unit": "um**3"},
+    "ves/solute": {"value": 0.10472, "unit": "amol"}
+  },
+  "params": {
+    "k_inc": {
+      "value": 0.01, "unit": "1/(mM*s)", "source": "estimate",
+      "ref": "占位值：使生长特征时间约 100 s；待用浊度/FRET 数据拟合",
+      "prior": {"dist": "lognormal", "median": 0.01, "sigma_log10": 1.0}
+    },
+    "a_lipid": {
+      "value": 0.15, "unit": "nm**2", "source": "estimate",
+      "ref": "脂肪酸头基面积约 0.3 nm²，双层中每分子贡献一半",
+      "prior": {"dist": "normal", "mean": 0.15, "sd": 0.03}
+    },
+    "n_vesicles": {
+      "value": 2.875e15, "unit": "1/L", "source": "estimate",
+      "ref": "由 1 mM 膜脂与 100 nm 单层囊泡换算"
+    },
+    "P_f": {
+      "value": 10.0, "unit": "um/s", "source": "estimate",
+      "ref": "占位值：脂肪酸膜水通透性高，待查文献",
+      "prior": {"dist": "lognormal", "median": 10.0, "sigma_log10": 1.0}
+    },
+    "v_w": {
+      "value": 18.0, "unit": "cm**3/mol", "source": "literature",
+      "ref": "水的摩尔体积"
+    },
+    "c_out": {
+      "value": 200.0, "unit": "mM", "source": "estimate",
+      "ref": "外部缓冲液渗透浓度，按实际缓冲液修改"
+    }
+  },
+  "time": {"t_end": {"value": 20, "unit": "min"}, "n_points": 121}
+}
