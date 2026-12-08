@@ -10,10 +10,14 @@ from collections.abc import Sequence
 import diffrax
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jax import Array
 
 from core.process import Params, Process, State
 from core.units import WiringError, same_unit
+
+
+SOLVERS = {"Kvaerno5": diffrax.Kvaerno5, "Tsit5": diffrax.Tsit5}
 
 
 def state_units(processes: Sequence[Process]) -> dict[str, str]:
@@ -58,21 +62,24 @@ def solve(
     rtol: float = 1e-8,
     atol: float = 1e-14,
     max_steps: int = 100_000,
+    method: str = "Kvaerno5",
 ) -> State:
     """积分到 ts 中每个时间点，返回 字段 -> 时间序列。
 
     梯度通过对整个自适应求解过程反向传播得到，其精度受 rtol/atol 限制：
     默认容差下相对误差可达 1e-3 量级，做参数推断或可辨识性分析时应收紧到 rtol≈1e-11。
+
+    method：Kvaerno5（隐式，刚性问题，默认）或 Tsit5（显式，非刚性时快得多）。
     """
+    if method not in SOLVERS:
+        raise WiringError(f"未知求解器 {method!r}，可选 {sorted(SOLVERS)}")
     check_fusable(processes)
     missing = set(state_units(processes)) - set(y0)
     if missing:
         raise WiringError(f"初始状态缺少字段：{sorted(missing)}")
 
+    validate(processes, y0, params)
     y0 = {k: jnp.asarray(v, dtype=jnp.float64) for k, v in y0.items()}
-    for proc in processes:
-        if hasattr(proc, "validate"):
-            proc.validate(y0, params)
 
     # 按字段无量纲化：各字段除以自身初始最大幅值。状态量级跨度很大（数密度 ~1e17，
     # 面积 ~1e-3）时，不缩放会让误差范数和 Newton 迭代失效。atol 因此是相对于字段量级的。
@@ -85,7 +92,7 @@ def solve(
 
     sol = diffrax.diffeqsolve(
         diffrax.ODETerm(scaled_rhs),
-        diffrax.Kvaerno5(),
+        SOLVERS[method](),
         t0=ts[0],
         t1=ts[-1],
         dt0=None,
@@ -96,6 +103,18 @@ def solve(
         max_steps=max_steps,
     )
     return {k: v * scale[k] for k, v in sol.ys.items()}
+
+
+def validate(processes: Sequence[Process], y0: State, params: Params) -> None:
+    """用具体的初始状态检查各过程的前提条件。初始状态是 tracer（如对 y0 求导）时跳过，
+    这种情况下由接线阶段（core.run.prepare）负责检查。"""
+    try:
+        concrete = {k: np.asarray(v) for k, v in y0.items()}
+    except jax.errors.TracerArrayConversionError:
+        return
+    for proc in processes:
+        if hasattr(proc, "validate"):
+            proc.validate(concrete, params)
 
 
 def _field_scale(v: Array) -> Array:
