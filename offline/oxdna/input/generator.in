@@ -1,0 +1,14 @@
+# confGenerator 输入：在立方盒子里随机放置 topology 中的链
+# 用法（在运行目录下）：confGenerator generator.in <box_size>
+# 注意：conf_file 在这里是【输出】文件；trajectory_file 是必填键但不会用到
+interaction_type = DNA2
+salt_concentration = 0.5
+T = 300K
+
+topology = topology.top
+conf_file = generated.dat
+trajectory_file = generator_trajectory.dat
+
+generate_consider_bonded_interactions = true
+generate_bonded_cutoff = 2.0
+energy_threshold = 10
