@@ -17,10 +17,17 @@ def _pop(state: State):
 
 
 class BinaryFission:
-    """ν 驱动的对称二分裂（速率形式，因此可走融合路径、可微）。"""
+    """ν 驱动的二分裂（速率形式，因此可走融合路径、可微）。
+
+    φ（fission_asymmetry，较小子囊泡的面积占比，≤ 1/2）与 ε（fission_leak，分裂时溶质泄漏比例）
+    把“对称/不对称”“是否泄漏”等候选机制统一成参数：机制判别 = 这两个参数能否被数据确定。
+    """
 
     name = "population.binary_fission"
-    parameters = {"f_max": "1/s", "nu_c": "dimensionless", "nu_width": "dimensionless"}
+    parameters = {
+        "f_max": "1/s", "nu_c": "dimensionless", "nu_width": "dimensionless",
+        "fission_asymmetry": "dimensionless", "fission_leak": "dimensionless",
+    }
     inputs = dict(POP_UNITS)
     outputs = {k: POP_UNITS[k] for k in _POP}
     differentiable = True
@@ -35,7 +42,8 @@ class BinaryFission:
 
     def rhs(self, state: State, params: Params) -> State:
         dn, dv, ds = physics.binary_fission(
-            *_pop(state), params["f_max"], params["nu_c"], params["nu_width"], self.m
+            *_pop(state), params["f_max"], params["nu_c"], params["nu_width"], self.m,
+            params["fission_asymmetry"], params["fission_leak"],
         )
         return {"pop/n": dn, "pop/volume": dv, "pop/solute": ds}
 

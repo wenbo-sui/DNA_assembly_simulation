@@ -34,7 +34,7 @@ def population(lipid_mM=1.0, below=4, above=4, sigma=0.2):
 
 def p(**kw):
     base = dict(k_inc=K, a_lipid=A_LIP, P_f=10.0, v_w=1.8e-5, c_out=C_OUT,
-                f_max=0.05, nu_c=0.6, nu_width=0.05)
+                f_max=0.05, nu_c=0.6, nu_width=0.05, fission_asymmetry=0.5, fission_leak=0.0)
     base.update(kw)
     return {k: jnp.asarray(v) for k, v in base.items()}
 
@@ -170,3 +170,29 @@ def test_population_run_end_to_end(population_config):
     assert mean_nu.min() < 0.75                   # 生长先压低 ν
     assert mean_nu[-1] > 2**-1.5 + 0.1            # 分裂使 ν 高于“只生长不分裂”的 0.354
     assert float(ds["pop/edge_fraction"].max()) < 1e-4
+
+
+@pytest.mark.parametrize("phi,leak", [(0.5, 0.0), (0.3, 0.0), (0.2, 0.25), (0.5, 0.4)])
+def test_asymmetric_leaky_fission_conservation(phi, leak):
+    """一次分裂：数目 +1、面积守恒；体积与溶质乘以 (1 − ε)；子囊泡面积的期望 = φA 与 (1 − φ)A。"""
+    from plugins.population.physics import binary_fission
+    y = population(below=6, above=2)
+    area = jnp.asarray(y["pop/area"])
+    i = 6 * M
+    n = jnp.zeros_like(area).at[i].set(1.0)
+    v_each = 0.3 * area**1.5 / (6 * np.sqrt(np.pi))  # ν = 0.3：低于任何上限
+    vol, sol = n * v_each, n * v_each * C_OUT
+    dn, dv, ds = binary_fission(n, vol, sol, area, 1.0, 100.0, 1.0, M, phi, leak)
+    assert float(dn.sum()) == pytest.approx(1.0, rel=1e-12)
+    assert float((dn * area).sum()) == pytest.approx(0.0, abs=1e-12 * float(area[i]))
+    assert float(dv.sum()) == pytest.approx(-leak * float(vol[i]), abs=1e-12 * float(vol[i]))
+    assert float(ds.sum()) == pytest.approx(-leak * float(sol[i]), abs=1e-12 * float(sol[i]))
+    gained = jnp.where(jnp.arange(area.size) < i, dn, 0.0)
+    assert float((gained * area).sum()) == pytest.approx(float(area[i]), rel=1e-12)
+
+
+def test_asymmetric_fission_cap():
+    from plugins.population.physics import fission_cap
+    assert float(fission_cap(0.5, 0.0)) == pytest.approx(NU_FISSION_MAX)
+    assert float(fission_cap(0.25, 0.0)) == pytest.approx(0.5)
+    assert float(fission_cap(0.25, 0.5)) == pytest.approx(1.0)

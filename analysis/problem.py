@@ -64,10 +64,16 @@ class InferenceProblem:
 
         self.observables: dict[str, dict[str, Any]] = cfg["observations"]
         t_end = float(ref.ts[-1])
-        self.obs_times = {
-            name: np.arange(0.0, t_end + 1e-9, to_internal(o["every"]["value"], o["every"]["unit"], "s", name))
-            for name, o in self.observables.items()
-        }
+        self.obs_times = {}
+        for name, o in self.observables.items():
+            if "times" in o:
+                f = to_internal(1.0, o["times"]["unit"], "s", name)
+                self.obs_times[name] = np.asarray(o["times"]["values"], dtype=np.float64) * f
+            else:
+                step = to_internal(o["every"]["value"], o["every"]["unit"], "s", name)
+                self.obs_times[name] = np.arange(0.0, t_end + 1e-9, step)
+            if self.obs_times[name].max() > t_end + 1e-9:
+                raise WiringError(f"{name}: 观测时间超出模拟时长")
         self.t_union = np.unique(np.concatenate(list(self.obs_times.values())))
         self.data: pd.DataFrame | None = None
 
@@ -92,8 +98,15 @@ class InferenceProblem:
         out = {}
         for name, times in self.obs_times.items():
             idx = np.searchsorted(self.t_union, times)
-            out[name] = fields[name][idx]
+            if self.is_microscopy(name):
+                spec = self.observables[name]
+                out[name] = {"prob": fields[spec["prob"]][idx], "count": fields[spec["count"]][idx]}
+            else:
+                out[name] = fields[name][idx]
         return out
+
+    def is_microscopy(self, name: str) -> bool:
+        return self.observables[name].get("kind") == "microscopy"
 
     # ---- 数据与似然 ----
     def set_data(self, data: pd.DataFrame) -> None:
@@ -104,6 +117,11 @@ class InferenceProblem:
         self._data_arrays = {}
         for exp in self.experiments:
             for name, times in self.obs_times.items():
+                if self.is_microscopy(name):
+                    arrays = self._microscopy_arrays(exp.id, name, times)
+                    if arrays is not None:
+                        self._data_arrays[(exp.id, name)] = arrays
+                    continue
                 d = self.data[(self.data.experiment == exp.id) & (self.data.observable == name)]
                 if len(d) == 0:
                     continue
@@ -111,7 +129,48 @@ class InferenceProblem:
                     raise ValueError(f"{exp.id}/{name}: 数据时间点与配置的采样间隔不一致")
                 self._data_arrays[(exp.id, name)] = jnp.asarray(d.value.to_numpy())
 
-    def _loglik_obs(self, name: str, model: Array, data: Array) -> Array:
+    def _microscopy_arrays(self, exp_id: str, name: str, times: np.ndarray):
+        """显微镜数据：observable = "<name>/cells"（列 index = 格子号）与 "<name>/fields"（index = 视野号）。"""
+        d = self.data[self.data.experiment == exp_id]
+        cells = d[d.observable == f"{name}/cells"]
+        fields = d[d.observable == f"{name}/fields"]
+        if len(cells) == 0 and len(fields) == 0:
+            return None
+        if "index" not in d.columns:
+            raise ValueError("显微镜数据需要 index 列（格子号或视野号）")
+        n_cells = self._n_cells(name)
+        cell_counts = np.zeros((len(times), n_cells))
+        field_counts = []
+        for k, t in enumerate(times):
+            ck = cells[np.isclose(cells.t_s, t)]
+            cell_counts[k, ck["index"].astype(int).to_numpy()] = ck.value.to_numpy()
+            fk = fields[np.isclose(fields.t_s, t)].sort_values("index")
+            field_counts.append(fk.value.to_numpy())
+        n_fields = {len(f) for f in field_counts}
+        if len(n_fields) != 1:
+            raise ValueError(f"{exp_id}/{name}: 各时间点的视野数必须相同（得到 {sorted(n_fields)}）")
+        return {"cells": jnp.asarray(cell_counts), "fields": jnp.asarray(np.array(field_counts))}
+
+    def microscopy_cell_probs(self, name: str, prob: Array) -> Array:
+        """混入离群成分：一小部分被测对象（杂质、聚集体、分割错误）均匀落在所有格子。
+
+        这同时让似然有下界：模型预测概率近乎为零的格子里出现计数时，log p 的导数不会爆炸
+        （否则在远离最优点处梯度可达 1e10，优化器无法起步）。
+        """
+        eta = self.observables[name].get("outlier_fraction", 0.0)
+        return (1.0 - eta) * prob + eta / prob.shape[-1]
+
+    def _n_cells(self, name: str) -> int:
+        spec = self.observables[name]
+        proc = next(p for p in self.experiments[0].model.processes if spec["prob"] in getattr(p, "derived_units", {}))
+        return proc.n_cells
+
+    def _loglik_obs(self, name: str, model, data) -> Array:
+        if self.is_microscopy(name):
+            prob = self.microscopy_cell_probs(name, model["prob"])
+            return noise.multinomial_loglik(prob, data["cells"]) + noise.poisson_loglik(
+                model["count"][:, None], data["fields"]
+            )
         spec = self.observables[name]["noise"]
         if spec["model"] == "proportional_gaussian":
             return noise.proportional_gaussian_loglik(model, data, spec["rel_sigma"], spec["floor"])
@@ -140,5 +199,8 @@ class InferenceProblem:
         return self.neg_loglik_z(z) - self.log_prior(z)
 
     def n_observations(self, role: str = "fit") -> int:
+        """观测点数；显微镜数据按“测量到的囊泡数 + 视野数”计。"""
         ids = {e.id for e in self.experiments if e.role == role}
-        return int(self.data.experiment.isin(ids).sum())
+        d = self.data[self.data.experiment.isin(ids)]
+        is_cells = d.observable.str.endswith("/cells")
+        return int(len(d[~is_cells]) + d[is_cells].value.sum())
