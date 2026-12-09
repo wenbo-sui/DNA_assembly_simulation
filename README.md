@@ -46,6 +46,24 @@ poetry run python analysis/run_phase1_synthetic.py      # 约 4 分钟，输出 
 用模型生成带噪声的浊度与 DLS 数据（配置 `configs/phase1_synthetic_fit.json`），拟合两组胶束投加量、留出一组检验预测，
 再对每个参数做 profile likelihood，判断可辨识性。拿到真实数据后，只需把数据表换成 `data/processed/` 下的整洁表格。
 
+### 显微镜实验（油酸囊泡，40× 倒置显微镜，各时间点重新取样）
+
+模型配置 `configs/microscopy_oleate.json`（µm 尺度、多分散、持续搅拌），观测模型 `observables/microscopy.py`
+（检测阈值、直径与长宽比测量误差、球柱体形状），分裂过程用 φ（不对称度）与 ε（泄漏）统一表示候选机制。
+
+```bash
+poetry run python analysis/run_microscopy_design.py      # 实验设计：能否区分 H1 对称 / H2 不对称 / H3 泄漏
+```
+
+真实数据：分割结果整理成两张表后用 `analysis/microscopy_data.py::to_counts` 转成计数表：
+
+| 表 | 列 |
+| --- | --- |
+| 囊泡表（每个测到的囊泡一行） | `experiment, t_s, field, diameter_um, aspect_ratio` |
+| 视野表（每个拍摄的视野一行，含空视野） | `experiment, t_s, field` |
+
+`diameter_um` 为投影面积的等效直径，`aspect_ratio` 为长轴/短轴。
+
 ## 离线：oxDNA 最小示例
 
 两条互补 10-nt 单链（`ACGTACGTAC` / `GTACGTACGT`），oxDNA2 模型，300 K，0.5 M 盐：
@@ -63,7 +81,7 @@ poetry run python offline/oxdna/run_minimal.py          # 默认盒子边长 20�
 | --- | --- |
 | `core/` | 参数注册表、过程接口、融合路径、`run` 入口（新增组分时不改） |
 | `plugins/<族>/` | 各插件：`physics.py` + `process.py` |
-| `observables/` | 观测模型：薄球壳 RGD 光学、浊度、DLS（Z-average / PDI）、噪声模型 |
+| `observables/` | 观测模型：薄球壳 RGD 光学、浊度、DLS（Z-average / PDI）、显微镜（检测、尺寸与形状）、噪声模型 |
 | `configs/` | 实验配置 JSON |
 | `analysis/` | 推断：先验变换、多实验似然、MAP/MLE、Laplace、profile likelihood、模拟数据 |
 | `offline/oxdna/` | oxDNA 输入与运行脚本 |

@@ -1,0 +1,80 @@
+{
+  "description": "显微镜实验设计（模拟数据）：在给定时间点与每时间点视野数下，能否区分 H1 对称分裂 / H2 不对称分裂 / H3 分裂时泄漏",
+  "model": "configs/microscopy_oleate.json",
+  "experiments": [
+    {
+      "id": "oleate_5mM",
+      "role": "fit"
+    }
+  ],
+  "observations": {
+    "microscopy": {
+      "kind": "microscopy",
+      "prob": "obs/micro_prob",
+      "count": "obs/micro_count",
+      "times": {
+        "values": [
+          0,
+          2,
+          5,
+          10,
+          20,
+          30,
+          60
+        ],
+        "unit": "min"
+      },
+      "fields_per_time": 10,
+      "outlier_fraction": 0.001
+    }
+  },
+  "fit": [
+    "k_inc",
+    "f_max",
+    "nu_c",
+    "field_volume"
+  ],
+  "hypotheses": {
+    "H1_symmetric": {
+      "truth": {
+        "fission_asymmetry": 0.5,
+        "fission_leak": 0.0
+      },
+      "extra_fit": []
+    },
+    "H2_asymmetric": {
+      "truth": {
+        "fission_asymmetry": 0.25,
+        "fission_leak": 0.0
+      },
+      "extra_fit": [
+        "fission_asymmetry"
+      ]
+    },
+    "H3_leaky": {
+      "truth": {
+        "fission_asymmetry": 0.5,
+        "fission_leak": 0.15
+      },
+      "extra_fit": [
+        "fission_leak"
+      ]
+    }
+  },
+  "design": {
+    "fields_per_time": [
+      5,
+      20
+    ],
+    "seeds": [
+      11,
+      12
+    ],
+    "truth_common": {
+      "k_inc": 0.0007,
+      "f_max": 0.01,
+      "nu_c": 0.55,
+      "field_volume": 1e-15
+    }
+  }
+}

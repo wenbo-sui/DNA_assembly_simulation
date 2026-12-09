@@ -1,0 +1,195 @@
+{
+  "description": "油酸囊泡（溶液中自发形成，多分散，µm 尺度）+ 投加等量胶束，持续搅拌；40× 倒置显微镜，每个时间点重新取样。渗透过程省略：体积始终处于渗透平衡、渗透项恒为零（见 tests/test_analysis.py::test_osmotic_exclusion_is_exact），因此可用显式求解器。",
+  "seed": 0,
+  "processes": [
+    "plugins.membrane.process:SectionalMicelleIncorporation",
+    {
+      "spec": "plugins.population.process:BinaryFission",
+      "config": {
+        "bins_per_halving": 4
+      }
+    },
+    "plugins.population.process:PopulationSummary",
+    {
+      "spec": "observables.microscopy:Microscopy",
+      "config": {
+        "diameter_edges_um": [
+          0.5,
+          0.6225,
+          0.775,
+          0.9648,
+          1.2011,
+          1.4953,
+          1.8616,
+          2.3177,
+          2.8854,
+          3.5922,
+          4.4721,
+          5.5676,
+          6.9314,
+          8.6294,
+          10.7432,
+          13.3748,
+          16.6511,
+          20.7299,
+          25.8078,
+          32.1296,
+          40.0
+        ],
+        "aspect_edges": [
+          1e-06,
+          1.3,
+          2.0,
+          4.0,
+          1000000.0
+        ]
+      }
+    }
+  ],
+  "state": {
+    "env/micelle_lipid": {
+      "value": 5.0,
+      "unit": "mM"
+    }
+  },
+  "initializers": [
+    {
+      "from": "plugins.population.init:lognormal_vesicles",
+      "args": {
+        "median_diameter_nm": 1500,
+        "sigma_ln_diameter": 0.6,
+        "lipid_mM": 5.0,
+        "bins_per_halving": 4,
+        "halvings_below": 14,
+        "halvings_above": 8
+      }
+    }
+  ],
+  "params": {
+    "k_inc": {
+      "value": 0.0007,
+      "unit": "1/(mM*s)",
+      "source": "estimate",
+      "ref": "占位值：5 mM 胶束下生长特征时间约 5 min",
+      "prior": {
+        "dist": "lognormal",
+        "median": 0.001,
+        "sigma_log10": 1.0
+      }
+    },
+    "a_lipid": {
+      "value": 0.15,
+      "unit": "nm**2",
+      "source": "estimate",
+      "ref": "脂肪酸头基面积约 0.3 nm²，双层中每分子贡献一半"
+    },
+    "c_out": {
+      "value": 200.0,
+      "unit": "mM",
+      "source": "estimate",
+      "ref": "外部缓冲液渗透浓度，按实际缓冲液修改"
+    },
+    "f_max": {
+      "value": 0.01,
+      "unit": "1/s",
+      "source": "estimate",
+      "ref": "占位值：搅拌下分裂一旦触发约 100 s 完成",
+      "prior": {
+        "dist": "lognormal",
+        "median": 0.01,
+        "sigma_log10": 1.0
+      }
+    },
+    "nu_c": {
+      "value": 0.55,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "占位值：ν 低于此值易分裂；对称分裂几何上限 1/√2",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.3,
+        "high": 0.707
+      }
+    },
+    "nu_width": {
+      "value": 0.05,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "判据平滑宽度"
+    },
+    "fission_asymmetry": {
+      "value": 0.5,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "较小子囊泡的面积占比；0.5 为对称分裂",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.1,
+        "high": 0.5
+      }
+    },
+    "fission_leak": {
+      "value": 0.0,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "分裂时溶质泄漏比例；0 为不泄漏。对称分裂下 ε > 1 − 1/√2 ≈ 0.29 时子囊泡 ν 低于母囊泡，会立即再分裂并级联碎裂到网格底端，故先验上限取 0.25",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.0,
+        "high": 0.25
+      }
+    },
+    "det_d_min": {
+      "value": 1.0,
+      "unit": "um",
+      "source": "estimate",
+      "ref": "40× 下可检测并分割的最小等效直径；应用已知粒径的微球标定",
+      "prior": {
+        "dist": "normal",
+        "mean": 1.0,
+        "sd": 0.2
+      }
+    },
+    "det_d_width": {
+      "value": 0.15,
+      "unit": "um",
+      "source": "estimate",
+      "ref": "检测概率从 0 到 1 的过渡宽度"
+    },
+    "meas_sigma_d": {
+      "value": 0.1,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "直径测量的对数标准差（约 10%）"
+    },
+    "meas_sigma_ar": {
+      "value": 0.1,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "长宽比测量的对数标准差"
+    },
+    "field_volume": {
+      "value": 1.0,
+      "unit": "pL",
+      "source": "estimate",
+      "ref": "单视野有效取样体积（含稀释倍数）；作为冗余参数拟合",
+      "prior": {
+        "dist": "lognormal",
+        "median": 1.0,
+        "sigma_log10": 1.5
+      }
+    }
+  },
+  "solver": {
+    "method": "Tsit5",
+    "rtol": 1e-10,
+    "atol": 1e-14
+  },
+  "time": {
+    "t_end": {
+      "value": 60,
+      "unit": "min"
+    },
+    "n_points": 61
+  }
+}

@@ -48,29 +48,59 @@ def bin_reduced_volume(n: Array, volume: Array, area: Array) -> Array:
     return reduced_volume(area, safe_ratio(volume, n, 0.0))
 
 
-def fission_rate(nu: Array, f_max: Array, nu_c: Array, width: Array) -> Array:
+def fission_cap(asymmetry: Array, leak: Array) -> Array:
+    """可分裂的 ν 上限：较小子囊泡 ν_d = (1 − ε)·ν / √φ 不能超过 1（球形）。对称、无泄漏时为 1/√2。"""
+    return jnp.sqrt(asymmetry) / (1.0 - leak)
+
+
+def fission_rate(nu: Array, f_max: Array, nu_c: Array, width: Array, cap=NU_FISSION_MAX) -> Array:
     """分裂速率：ν 低于 ν_c 时趋近 f_max 的平滑判据，乘以几何约束因子。
 
-    几何约束因子在 ν ≤ 1/√2 − δ 时为 1，在 ν ≥ 1/√2 时为 0，中间线性过渡（连续）。
+    几何约束因子在 ν ≤ cap − δ 时为 1，在 ν ≥ cap 时为 0，中间线性过渡（连续）。
     """
-    geometric = jnp.clip((NU_FISSION_MAX - nu) / NU_CAP_RAMP, 0.0, 1.0)
+    geometric = jnp.clip((cap - nu) / NU_CAP_RAMP, 0.0, 1.0)
     return f_max * jax.nn.sigmoid((nu_c - nu) / width) * geometric
 
 
 def binary_fission(
     n: Array, volume: Array, solute: Array, area: Array,
     f_max: Array, nu_c: Array, width: Array, m: int,
+    asymmetry: Array = 0.5, leak: Array = 0.0,
 ) -> tuple[Array, Array, Array]:
-    """对称二分裂：第 i 档的母囊泡 → 两个子囊泡落到第 i−m 档（面积减半）。
+    """二分裂：面积为 A 的母囊泡 → 面积 φA 与 (1 − φ)A 的两个子囊泡（φ ≤ 1/2）。
 
-    数目 +1，总面积、总体积、总溶质守恒；子囊泡 ν = √2 · ν_母。
-    前 m 档没有可落的档位，不分裂。
+    - 对称（φ = 1/2）时两个子囊泡恰好落在第 i − m 档。
+    - 不对称时目标面积一般落在两档之间，按“杠杆规则”分到相邻两档，使数目和面积严格守恒。
+    - 体积和溶质按面积比例分给子囊泡；泄漏 ε 使子囊泡失去 ε 比例的溶质，
+      体积随渗透平衡同比例减小（水与溶质一起离开）。
+    - 较小子囊泡落到网格以下的档不分裂。
+
+    数目 +1，总面积守恒；总体积与总溶质乘以 (1 − ε)。
     """
-    r = fission_rate(bin_reduced_volume(n, volume, area), f_max, nu_c, width)
-    r = r.at[:m].set(0.0)
+    nu = bin_reduced_volume(n, volume, area)
+    r = fission_rate(nu, f_max, nu_c, width, fission_cap(asymmetry, leak))
 
-    def transfer(q: Array, multiplicity: float) -> Array:
-        loss = r * q
-        return (-loss).at[:-m].add(multiplicity * loss[m:])
+    size = n.shape[-1]
+    idx = jnp.arange(size, dtype=jnp.float64)
+    step = 2.0 ** (1.0 / m)  # 相邻两档的面积比
+    small_target = idx + m * jnp.log2(asymmetry)
+    r = jnp.where(jnp.floor(small_target) >= 0, r, 0.0)
 
-    return transfer(n, 2.0), transfer(volume, 1.0), transfer(solute, 1.0)
+    loss_n, loss_v, loss_s = r * n, r * volume, r * solute
+    dn, dv, ds = -loss_n, -loss_v, -loss_s
+    for frac in (asymmetry, 1.0 - asymmetry):
+        x = idx + m * jnp.log2(frac)  # 子囊泡目标位置（以档为单位，非整数）
+        j = jnp.floor(x)
+        w = (step ** (x - j) - 1.0) / (step - 1.0)  # 放到上一档的比例：使期望面积 = frac·A
+        lo = jnp.clip(j, 0, size - 1).astype(jnp.int32)
+        hi = jnp.clip(j + 1, 0, size - 1).astype(jnp.int32)
+        keep = (1.0 - leak) * frac
+        for d, val in ((0, loss_n), (1, keep * loss_v), (2, keep * loss_s)):
+            target = (dn, dv, ds)[d].at[lo].add((1.0 - w) * val).at[hi].add(w * val)
+            if d == 0:
+                dn = target
+            elif d == 1:
+                dv = target
+            else:
+                ds = target
+    return dn, dv, ds

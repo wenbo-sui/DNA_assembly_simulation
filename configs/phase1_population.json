@@ -146,6 +146,28 @@
         "mean": 4.0,
         "sd": 0.5
       }
+    },
+    "fission_asymmetry": {
+      "value": 0.5,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "较小子囊泡的面积占比；0.5 为对称分裂",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.1,
+        "high": 0.5
+      }
+    },
+    "fission_leak": {
+      "value": 0.0,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "分裂时溶质泄漏比例；0 为不泄漏",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.0,
+        "high": 0.6
+      }
     }
   },
   "time": {

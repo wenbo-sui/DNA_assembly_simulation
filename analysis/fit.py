@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import jax
@@ -14,7 +15,9 @@ from scipy.optimize import minimize
 
 from analysis.problem import InferenceProblem
 
-CHI2_1_95 = 3.841458820694124  # χ²₁ 的 95% 分位数：逐点 95% 置信区间的阈值
+CHI2_1_95 = 3.841458820694124
+Z_BOUND = 8.0  # 标准化参数的搜索范围：先验 ±8σ
+GRAD_TOL = 1e-3  # 判断收敛的相对投影梯度阈值  # χ²₁ 的 95% 分位数：逐点 95% 置信区间的阈值
 
 
 @dataclass
@@ -28,16 +31,35 @@ class FitResult:
 
 
 def _make_vg(fun):
+    """包装目标函数：jit + 失败处理。
+
+    求解失败（步数超限、NaN）时不能返回“极大值 + 零梯度”：L-BFGS 会把零梯度当成收敛而停在原地。
+    这里返回以最近一个成功点为中心的二次惩罚墙，值大于该点，梯度指向远离它的方向，线搜索会自然回退。
+    """
     vg = jax.jit(jax.value_and_grad(fun))
+    state = {"warned": 0, "z_good": None, "v_good": None}
+
+    def bad(z, reason):
+        if state["warned"] < 3:  # 静默吞掉失败会掩盖模型错误：前几次打印原因
+            warnings.warn(f"目标函数在 z={np.round(z, 3)} 处失败：{reason}", RuntimeWarning, stacklevel=3)
+        state["warned"] += 1
+        if state["z_good"] is None:
+            return 1e30, np.zeros_like(z)
+        dz = z - state["z_good"]
+        wall = 1e6
+        return state["v_good"] + wall * (1.0 + dz @ dz), 2.0 * wall * dz
 
     def wrapped(z):
         try:
             v, g = vg(jnp.asarray(z))
             v, g = float(v), np.asarray(g, dtype=np.float64)
-        except Exception:  # 求解失败（如步数超限）：视为极差的点
-            return 1e30, np.zeros_like(z)
-        if not np.isfinite(v) or not np.all(np.isfinite(g)):
-            return 1e30, np.zeros_like(z)
+        except Exception as e:
+            return bad(z, f"{type(e).__name__}: {str(e).splitlines()[0][:200]}")
+        if not np.isfinite(v):
+            return bad(z, f"目标函数值 {v}")
+        if not np.all(np.isfinite(g)):
+            return bad(z, f"梯度含 NaN/Inf：{g}")
+        state["z_good"], state["v_good"] = np.array(z, dtype=np.float64), v
         return v, g
 
     return wrapped
@@ -62,9 +84,19 @@ def _minimize(vg, z0, fixed: dict[int, float] | None = None, maxiter: int = 500)
     if not free:
         v, _ = vg(full(np.array([])))
         return full(np.array([])), v, True, 1, "no free parameters"
-    res = minimize(f, np.asarray(z0, dtype=np.float64)[free], jac=True, method="L-BFGS-B",
+    # z 已按先验标准化：限制在 ±Z_BOUND 内。否则 L-BFGS 的首步可能跳到 z ~ 1e3（梯度量级 1e3 时），
+    # 在那里 ODE 求解失败，线搜索被打乱而提前“收敛”。
+    res = minimize(f, np.clip(np.asarray(z0, dtype=np.float64)[free], -Z_BOUND, Z_BOUND), jac=True,
+                   method="L-BFGS-B", bounds=[(-Z_BOUND, Z_BOUND)] * len(free),
                    options={"maxiter": maxiter, "ftol": 1e-12, "gtol": 1e-6})
-    return full(res.x), float(res.fun), bool(res.success), int(res.nfev), str(res.message)
+    # 最优点附近梯度带有自适应求解器的噪声，线搜索常以 ABNORMAL 结束；此时以投影梯度是否足够小判断收敛
+    ok = bool(res.success)
+    if not ok:
+        _, g = f(res.x)
+        at_lower, at_upper = res.x <= -Z_BOUND + 1e-9, res.x >= Z_BOUND - 1e-9
+        g_proj = np.where((at_lower & (g > 0)) | (at_upper & (g < 0)), 0.0, g)
+        ok = float(np.max(np.abs(g_proj))) < GRAD_TOL * max(1.0, abs(float(res.fun)))
+    return full(res.x), float(res.fun), ok, int(res.nfev), str(res.message)
 
 
 class Fitter:
