@@ -178,9 +178,16 @@ class InferenceProblem:
             return noise.lognormal_loglik(model, data, spec["sigma_log"])
         raise WiringError(f"未知噪声模型 {spec['model']!r}")
 
-    def loglik(self, theta: dict[str, Array], role: str = "fit") -> Array:
+    @property
+    def data_arrays(self) -> dict:
+        """当前数据（pytree）。jit 编译的目标函数必须把它作为参数传入：
+        若在闭包里读取 self._data_arrays，数据会在第一次编译时被固化为常量，之后的 set_data 不再生效。"""
         if self.data is None:
             raise RuntimeError("先调用 set_data")
+        return self._data_arrays
+
+    def loglik(self, theta: dict[str, Array], role: str = "fit", data: dict | None = None) -> Array:
+        data = self.data_arrays if data is None else data
         total = jnp.asarray(0.0)
         for exp in self.experiments:
             if exp.role != role:
@@ -188,15 +195,15 @@ class InferenceProblem:
             pred = self.predict(exp, theta)
             for name in self.observables:
                 key = (exp.id, name)
-                if key in self._data_arrays:
-                    total = total + self._loglik_obs(name, pred[name], self._data_arrays[key])
+                if key in data:
+                    total = total + self._loglik_obs(name, pred[name], data[key])
         return total
 
-    def neg_loglik_z(self, z: Array) -> Array:
-        return -self.loglik(self.theta_from_z(z))
+    def neg_loglik_z(self, z: Array, data: dict | None = None) -> Array:
+        return -self.loglik(self.theta_from_z(z), data=data)
 
-    def neg_log_post_z(self, z: Array) -> Array:
-        return self.neg_loglik_z(z) - self.log_prior(z)
+    def neg_log_post_z(self, z: Array, data: dict | None = None) -> Array:
+        return self.neg_loglik_z(z, data) - self.log_prior(z)
 
     def n_observations(self, role: str = "fit") -> int:
         """观测点数；显微镜数据按“测量到的囊泡数 + 视野数”计。"""

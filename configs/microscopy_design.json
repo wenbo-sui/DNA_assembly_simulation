@@ -1,6 +1,12 @@
 {
   "description": "显微镜实验设计（模拟数据）：在给定时间点与每时间点视野数下，能否区分 H1 对称分裂 / H2 不对称分裂 / H3 分裂时泄漏",
   "model": "configs/microscopy_oleate.json",
+  "solver": {
+    "method": "Tsit5",
+    "rtol": 1e-10,
+    "atol": 1e-14,
+    "max_steps": 20000
+  },
   "experiments": [
     {
       "id": "oleate_5mM",

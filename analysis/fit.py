@@ -30,14 +30,17 @@ class FitResult:
     message: str
 
 
-def _make_vg(fun):
+def _make_vg(fun, get_data):
     """包装目标函数：jit + 失败处理。
+
+    fun(z, data)：数据作为参数传入 jit 函数（get_data() 在每次调用时取当前数据），
+    这样同一个 Fitter 在 set_data 换数据后仍然正确，且数据形状不变时不会重新编译。
 
     求解失败（步数超限、NaN）时不能返回“极大值 + 零梯度”：L-BFGS 会把零梯度当成收敛而停在原地。
     这里返回以最近一个成功点为中心的二次惩罚墙，值大于该点，梯度指向远离它的方向，线搜索会自然回退。
     """
     vg = jax.jit(jax.value_and_grad(fun))
-    state = {"warned": 0, "z_good": None, "v_good": None}
+    state = {"warned": 0, "z_good": None, "v_good": None, "data": None}
 
     def bad(z, reason):
         if state["warned"] < 3:  # 静默吞掉失败会掩盖模型错误：前几次打印原因
@@ -50,8 +53,11 @@ def _make_vg(fun):
         return state["v_good"] + wall * (1.0 + dz @ dz), 2.0 * wall * dz
 
     def wrapped(z):
+        data = get_data()
+        if data is not state["data"]:  # 换了数据：上一份数据的“最近成功点”不再适用于惩罚墙
+            state["data"], state["z_good"], state["v_good"] = data, None, None
         try:
-            v, g = vg(jnp.asarray(z))
+            v, g = vg(jnp.asarray(z), data)
             v, g = float(v), np.asarray(g, dtype=np.float64)
         except Exception as e:
             return bad(z, f"{type(e).__name__}: {str(e).splitlines()[0][:200]}")
@@ -102,8 +108,9 @@ def _minimize(vg, z0, fixed: dict[int, float] | None = None, maxiter: int = 500)
 class Fitter:
     def __init__(self, problem: InferenceProblem):
         self.problem = problem
-        self.vg_post = _make_vg(problem.neg_log_post_z)
-        self.vg_lik = _make_vg(problem.neg_loglik_z)
+        get_data = lambda: problem.data_arrays  # noqa: E731
+        self.vg_post = _make_vg(problem.neg_log_post_z, get_data)
+        self.vg_lik = _make_vg(problem.neg_loglik_z, get_data)
 
     def _result(self, z, obj, ok, n, msg) -> FitResult:
         theta = {k: float(v) for k, v in self.problem.theta_from_z(jnp.asarray(z)).items()}
