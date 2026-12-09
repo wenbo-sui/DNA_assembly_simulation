@@ -59,6 +59,22 @@ def test_osmotic_exclusion_is_exact():
         np.testing.assert_allclose(a[key], b[key], rtol=1e-5, atol=1e-9 * scale)
 
 
+def test_fitter_sees_new_data_after_set_data():
+    """回归：同一个 Fitter 在 set_data 换数据后必须用新数据（jit 不能把旧数据固化为常量）。"""
+    prob = small_problem()
+    truth = prob.default_theta()
+    fitter = Fitter(prob)
+    z = prob.z_from_theta(truth)
+    values = []
+    for seed in (3, 4):
+        prob.set_data(generate(prob, truth, seed=seed))
+        v_fit, _ = fitter.vg_lik(z)
+        v_direct = -float(prob.loglik({k: jnp.asarray(v) for k, v in truth.items()}))
+        assert v_fit == pytest.approx(v_direct, rel=1e-6)  # jit 与非 jit 的自适应求解有 ~1e-9 差异
+        values.append(v_fit)
+    assert values[0] != values[1]
+
+
 def test_mle_recovers_k_inc_and_profile_is_identifiable():
     prob = small_problem()
     truth = {**prob.default_theta(), "k_inc": 0.02}
