@@ -64,6 +64,9 @@ poetry run python analysis/run_microscopy_design.py      # 实验设计：能否
 
 `diameter_um` 为投影面积的等效直径，`aspect_ratio` 为长轴/短轴。
 
+囊泡检测与直径测量（T/F 配对图像，T 定边界、F 打分筛选）的方法说明见 [`docs/VESICLE_METHOD_SHARE.md`](docs/VESICLE_METHOD_SHARE.md)。
+该流程按圆拟合给出直径，导出到囊泡表时 `aspect_ratio` 记为 1；同一视野内的囊泡不是独立重复，需保留 `field`。
+
 ## 离线：oxDNA 最小示例
 
 两条互补 10-nt 单链（`ACGTACGTAC` / `GTACGTACGT`），oxDNA2 模型，300 K，0.5 M 盐：
@@ -83,6 +86,7 @@ poetry run python offline/oxdna/run_minimal.py          # 默认盒子边长 20�
 | `plugins/<族>/` | 各插件：`physics.py` + `process.py` |
 | `observables/` | 观测模型：薄球壳 RGD 光学、浊度、DLS（Z-average / PDI）、显微镜（检测、尺寸与形状）、噪声模型 |
 | `configs/` | 实验配置 JSON |
+| `docs/` | 方法文档（显微镜图像中的囊泡检测与尺寸分析） |
 | `analysis/` | 推断：先验变换、多实验似然、MAP/MLE、Laplace、profile likelihood、模拟数据 |
 | `offline/oxdna/` | oxDNA 输入与运行脚本 |
 | `data/raw/`、`data/processed/` | 原始数据（只读）与清洗后的表格 |
