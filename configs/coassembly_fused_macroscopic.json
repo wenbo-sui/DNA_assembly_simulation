@@ -1,0 +1,144 @@
+{
+  "description": "宏观平均场融合路径配置：油酸胶束 pH 跃迁自发成囊 ODE (DeNovoVesiculation) + 体相 DNA 纳米管矩方程 ODE (BulkNanotubeMoment)，直接由 core.run.run 求解，端到端可微。",
+  "seed": 42,
+  "processes": [
+    "plugins.membrane.process:DeNovoVesiculation",
+    "plugins.dna_nanotube.process:BulkNanotubeMoment"
+  ],
+  "state": {
+    "env/micelle_lipid": {"value": 5.0, "unit": "mM"},
+    "env/bilayer_lipid": {"value": 0.0, "unit": "mM"},
+    "ves/membrane_lipid": {"value": 0.0, "unit": "mM"},
+    "ves/conc": {"value": 0.0, "unit": "pM"},
+    "ves/volume_frac": {"value": 0.0, "unit": "mL/L"},
+    "ves/solute_total": {"value": 0.0, "unit": "uM"},
+    "dna/monomer": {"value": 300.0, "unit": "nM"},
+    "dna/tube_conc": {"value": 0.0, "unit": "nM"},
+    "dna/polymer_tile": {"value": 0.0, "unit": "nM"}
+  },
+  "params": {
+    "cac": {
+      "value": 0.15,
+      "unit": "mM",
+      "source": "literature",
+      "ref": "Budin, Bruckner & Szostak, J. Am. Chem. Soc. 131, 9628–9629 (2009), doi:10.1021/ja9029818 (pH 8.0–8.5 油酸临界聚集浓度 ~0.08–0.20 mM)"
+    },
+    "k_nuc_v": {
+      "value": 1.5e-6,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Blöchliger, Blocher, Walde & Luisi, J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w; Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199 (无种子自发成囊 ~10 min 量级诱导滞后期标定)"
+    },
+    "n_nuc_v": {
+      "value": 2.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199 (胶束协同聚集阶数)"
+    },
+    "k_mat": {
+      "value": 0.0012,
+      "unit": "1/(mM*s)",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199 (双层膜基质效应自催化速率)"
+    },
+    "k_close": {
+      "value": 0.008,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Leng, Egelhaaf & Cates, Biophys. J. 85, 1624–1646 (2003), doi:10.1016/S0006-3495(03)74593-7 (双层片圆盘闭合成囊分钟级特征速率)"
+    },
+    "k_inc": {
+      "value": 0.0007,
+      "unit": "1/(mM*s)",
+      "source": "literature",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875 (油酸胶束并入既有双层膜慢相生长速率量级)"
+    },
+    "a_lipid": {
+      "value": 0.15,
+      "unit": "nm**2",
+      "source": "literature",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875 (油酸单叶头基面积 ~0.30 nm²，双层每分子贡献一半)"
+    },
+    "d0_ves": {
+      "value": 1.6,
+      "unit": "um",
+      "source": "literature",
+      "ref": "Blöchliger et al., J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w (自发形成油酸囊泡微米级中位粒径)"
+    },
+    "P_f": {
+      "value": 30.0,
+      "unit": "um/s",
+      "source": "literature",
+      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005), doi:10.1073/pnas.0408440102 (脂肪酸囊泡膜渗透水通透系数)"
+    },
+    "P_s": {
+      "value": 2.0e-4,
+      "unit": "um/s",
+      "source": "literature",
+      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005); Zhu & Szostak, J. Am. Chem. Soc. 131, 5705–5713 (2009), doi:10.1021/ja900919c (弱透膜缓冲溶质跨膜渗透引起数十分钟尺度体积膨胀)"
+    },
+    "v_w": {
+      "value": 1.8e-5,
+      "unit": "m**3/mol",
+      "source": "literature",
+      "ref": "液态水在室温下的偏摩尔体积 18 cm³/mol"
+    },
+    "c_out": {
+      "value": 200.0,
+      "unit": "mM",
+      "source": "literature",
+      "ref": "0.2 M Bicine/Tris 标准油酸成囊缓冲液渗透压浓度 (Chen & Szostak 2004; Adamala & Szostak, Science 342, 1098, 2013)"
+    },
+    "k_nuc_dna": {
+      "value": 2.5e-7,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Schulman & Winfree, PNAS 104, 15236–15241 (2007), doi:10.1073/pnas.0701467104; Mardanlou et al., Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0 (无种子 DNA tile 纳米管初级成核频率)"
+    },
+    "n_nuc_dna": {
+      "value": 3.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Schulman & Winfree, PNAS 104, 15236–15241 (2007); Mardanlou et al., Nat. Comput. 17, 183–199 (2018) (DNA tile 环化成核有效临界核阶数)"
+    },
+    "k_elong": {
+      "value": 3.47e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Mardanlou, Yaghoubi, Green, Subramanian, Hariadi, Kim & Franco, Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0 (实验拟合延伸速率常数 3.47×10⁶ M⁻¹s⁻¹)"
+    },
+    "c_crit_dna": {
+      "value": 0.11,
+      "unit": "uM",
+      "source": "literature",
+      "ref": "Mardanlou et al., Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0 (实验测定延伸解离平衡常数 K_d = 0.11 ± 0.02 µM)"
+    },
+    "k_join": {
+      "value": 1.0e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Pacella, Mardanlou, Agarwal, Patel, Jelezniakov, Mohammed, Franco & Schulman, Mol. Syst. Des. Eng. 5, 559–570 (2020), doi:10.1039/C9ME00068B (与长度无关的端对端连接速率常数)"
+    },
+    "tile_length": {
+      "value": 14.3,
+      "unit": "nm",
+      "source": "literature",
+      "ref": "Rothemund, Ekani-Nkodo, Papadakis, Kumar, Fygenson & Winfree, J. Am. Chem. Soc. 126, 16344–16352 (2004), doi:10.1021/ja044319l (42-bp DAE-E tile 轴向长度)"
+    },
+    "tiles_per_ring": {
+      "value": 7.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Rothemund et al., J. Am. Chem. Soc. 126, 16344–16352 (2004), doi:10.1021/ja044319l (DAE-E 纳米管平均周长 ~7 tiles，直径 ~14 nm)"
+    }
+  },
+  "solver": {
+    "method": "Kvaerno5",
+    "rtol": 1e-10,
+    "atol": 1e-14
+  },
+  "time": {
+    "t_end": {"value": 240, "unit": "min"},
+    "n_points": 97
+  }
+}
