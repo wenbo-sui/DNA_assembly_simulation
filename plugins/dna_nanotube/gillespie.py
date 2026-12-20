@@ -236,6 +236,7 @@ def simulate_variable_volume_gillespie(
     c_crit: Array,
     k_join: Array,
     allow_nucleation: Array = jnp.float64(1.0),
+    seg_monomer_inflow: Array | None = None,
     max_events: int = 250_000,
 ) -> dict[str, Array]:
     """在动态变化体积轨迹 V(t) = (ts_grid, vol_grid) 上运行精确变体积 Gillespie 模拟。
@@ -246,6 +247,8 @@ def simulate_variable_volume_gillespie(
         monomers0: 初始游离 tile 整数拷贝数 (int64)
         tubes0:    初始纳米管槽位数组 [K_max] (int64)
         save_ts:  单调递增的观测保存时间点 [S] (s)
+        seg_monomer_inflow: 可选 [M - 1] (int64)，各时间网格段内因等渗小囊泡并入带来的游离单体增量；
+                            默认 None（全 0，封闭变体积腔室严格满足单体+管 tile 总数恒定）。
 
     返回字典：
         monomers:     [S] 各观测时间点的游离单体数（在 ts_grid[0] 之前为 0）
@@ -261,6 +264,10 @@ def simulate_variable_volume_gillespie(
     tub0 = jnp.asarray(tubes0, dtype=jnp.int64)
 
     n_grid = ts_grid.shape[0]
+    if seg_monomer_inflow is None:
+        inflow_arr = jnp.zeros((n_grid - 1,), dtype=jnp.int64)
+    else:
+        inflow_arr = jnp.asarray(seg_monomer_inflow, dtype=jnp.int64)
     n_save = save_ts.shape[0]
     k_max = tub0.shape[0]
     p_nuc = jnp.asarray(n_nuc, dtype=jnp.float64) - 1.0
@@ -330,9 +337,10 @@ def simulate_variable_volume_gillespie(
             def no_jump(_):
                 reach_seg_end = t_target >= (t1_seg - 1e-13)
                 next_seg = jnp.where(reach_seg_end, seg_idx + jnp.int32(1), seg_idx)
+                mon_after = jnp.where(reach_seg_end, mon + inflow_arr[s_idx], mon)
                 return (
                     next_seg, t_target, jnp.maximum(lam_rem - h_avail, 0.0),
-                    rng, mon, tub, save_idx, out_mon, out_tub, ev_cnt, ovf_now,
+                    rng, mon_after, tub, save_idx, out_mon, out_tub, ev_cnt, ovf_now,
                 )
 
             def do_jump(_):

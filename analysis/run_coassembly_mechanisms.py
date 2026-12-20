@@ -112,13 +112,13 @@ def main() -> None:
         "mechanism",
         "t_min",
         "born_fraction",
+        "mean_diameter_um",
         "visible_tube_fraction",
         "vis_frac_1.0_1.8um",
         "vis_frac_1.8_2.8um",
         "vis_frac_2.8_10.0um",
         "mean_max_tube_um_given_vis",
         "superconcentrated_fraction_gt1p5x",
-        "tiles_fano_factor",
     ]
     print("\n=== 标准条件 (5 mM 油酸胶束 + 300 nM DNA tile) 时间序列判别特征 ===")
     print(df_time[cols].to_string(index=False, float_format=lambda x: f"{x:.3f}"))

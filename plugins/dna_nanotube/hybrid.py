@@ -45,6 +45,7 @@ REQUIRED_PARAMS = {
     "k_mat": "1/(mM*s)",
     "k_close": "1/s",
     "k_inc": "1/(mM*s)",
+    "k_fuse": "1/(pM*s)",
     "a_lipid": "um**2",
     "d0_ves": "um",
     "sigma_ln_d0": "dimensionless",
@@ -140,47 +141,36 @@ def _batched_vesicle_trajectories(
     t_close_arr: Array,
     d0_arr: Array,
     ts_macro: Array,
-    phi_growth_macro: Array,
+    phi_inc_macro: Array,
+    psi_fuse_macro: Array,
     save_ts: Array,
-    p_s: Array,
     n_ves_grid: int = 81,
 ) -> tuple[Array, Array, Array, Array]:
-    """模块级编译的单囊泡面积-体积轨迹批量积分器。
+    """模块级编译的单囊泡面积-体积轨迹批量计算器（纯精确解析积分）。
 
-    利用 dA_i/dt = k_inc · M_eff(t) · A_i 的精确解析解 A_i(t) = A_{i,0} · exp(Φ(t) − Φ(t_close))，
-    以及快速水渗透平衡 (P_f >> P_s，见 tests/test_analysis.py::test_osmotic_exclusion_is_exact) 下的
-    非刚性体积膨胀方程 dV_i/dt = P_s · A_i(t) · (1 − ν_i(t))（Zhu & Szostak, JACS 131, 5705, 2009），
-    以四阶 Runge–Kutta 精确积分，消除分段线性插值导数跳变引起的隐式步长退化。
+    在 TANa（含 ~100 mM 不透膜 NaCl）等渗条件下，单囊泡在 [t_close, t] 上的演化由两项已发表机制精确积分给出：
+    1. 胶束慢相膜并入（Chen & Szostak, Biophys. J. 2004）：Φ_inc(t) = ∫_0^t k_inc · M_eff(s) ds；
+    2. Smoluchowski 等渗双分子囊泡融合（Nir, Bentz & Wilschut, Biochemistry 1980; Cheng & Luisi, JPCB 2003）：
+       Ψ_fuse(t) = ∫_0^t k_fuse · C_ves(s) ds；
+       V_i(t) = V_{i,0} · exp(Ψ_fuse(t) − Ψ_fuse(t_close))，
+       A_i(t) = A_{i,0} · exp(Φ_inc(t) − Φ_inc(t_close) + Ψ_fuse(t) − Ψ_fuse(t_close))。
+    严格保持 c_in == c_out 等渗平衡，且 ν_i(t) = exp(−1.5 ΔΦ_inc − 0.5 ΔΨ_fuse) ≤ 1 恒成立。
     """
     t_end = ts_macro[-1]
 
     def single(t_close, d0):
         t_start = jnp.minimum(t_close, t_end - 1e-6)
         ts_grid = jnp.linspace(t_start, t_end, n_ves_grid)
-        phi0 = jnp.interp(t_start, ts_macro, phi_growth_macro)
+        phi0 = jnp.interp(t_start, ts_macro, phi_inc_macro)
+        psi0 = jnp.interp(t_start, ts_macro, psi_fuse_macro)
         a0 = jnp.pi * d0**2
         v0 = (jnp.pi / 6.0) * d0**3
 
-        area_grid = a0 * jnp.exp(jnp.interp(ts_grid, ts_macro, phi_growth_macro) - phi0)
+        d_phi = jnp.interp(ts_grid, ts_macro, phi_inc_macro) - phi0
+        d_psi = jnp.interp(ts_grid, ts_macro, psi_fuse_macro) - psi0
+        vol_grid = v0 * jnp.exp(d_psi)
+        area_grid = a0 * jnp.exp(d_phi + d_psi)
 
-        def vf_vol(vol, area):
-            nu = jnp.clip(mem_physics.reduced_volume(area, vol), 0.0, 1.0)
-            return p_s * area * (1.0 - nu)
-
-        def rk4_step(v_cur, idx):
-            dt = ts_grid[idx + 1] - ts_grid[idx]
-            a_a = area_grid[idx]
-            a_b = area_grid[idx + 1]
-            a_m = 0.5 * (a_a + a_b)
-            k1 = vf_vol(v_cur, a_a)
-            k2 = vf_vol(v_cur + 0.5 * dt * k1, a_m)
-            k3 = vf_vol(v_cur + 0.5 * dt * k2, a_m)
-            k4 = vf_vol(v_cur + dt * k3, a_b)
-            v_next = v_cur + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-            return v_next, v_next
-
-        _, v_tail = jax.lax.scan(rk4_step, v0, jnp.arange(n_ves_grid - 1))
-        vol_grid = jnp.concatenate([v0[None], v_tail])
         area_save = jnp.interp(save_ts, ts_grid, area_grid)
         vol_save = jnp.interp(save_ts, ts_grid, vol_grid)
         return ts_grid, vol_grid, area_save, vol_save
@@ -195,6 +185,7 @@ def _batched_variable_volume_ssa(
     vol_grids: Array,
     mon0: Array,
     tubes0: Array,
+    seg_inflows: Array,
     save_ts: Array,
     k_nuc: Array,
     n_nuc: Array,
@@ -206,11 +197,12 @@ def _batched_variable_volume_ssa(
 ) -> dict[str, Array]:
     """模块级编译的批量变体积 Gillespie 内核（跨多次运行复用 XLA 编译缓存）。"""
     return jax.vmap(
-        lambda rk, tg, vg, m_i, tb_i: simulate_variable_volume_gillespie(
+        lambda rk, tg, vg, m_i, tb_i, inf_i: simulate_variable_volume_gillespie(
             rk, tg, vg, m_i, tb_i, save_ts, k_nuc, n_nuc, k_elong, c_crit, k_join, allow_nuc,
+            seg_monomer_inflow=inf_i,
             max_events=max_events,
         )
-    )(keys, ts_grids, vol_grids, mon0, tubes0)
+    )(keys, ts_grids, vol_grids, mon0, tubes0, seg_inflows)
 
 
 def sample_vesicle_cohorts(
@@ -236,17 +228,22 @@ def sample_vesicle_cohorts(
     d0 = params["d0_ves"] * np.exp(rng.normal(0.0, params["sigma_ln_d0"], size=n_vesicles))
 
     m_eff = np.clip(bulk_ode["env/micelle_lipid"] - params["cac"], 0.0, None)
-    phi_growth = np.concatenate(
+    phi_inc = np.concatenate(
         [[0.0], np.cumsum(0.5 * (m_eff[:-1] + m_eff[1:]) * dt)]
     ) * params["k_inc"]
+
+    c_ves_pM = np.clip(bulk_ode["ves/conc"], 0.0, None)
+    psi_fuse = np.concatenate(
+        [[0.0], np.cumsum(0.5 * (c_ves_pM[:-1] + c_ves_pM[1:]) * dt)]
+    ) * params["k_fuse"]
 
     ts_ves, vol_ves, area_save, vol_save = _batched_vesicle_trajectories(
         jnp.asarray(t_close, dtype=jnp.float64),
         jnp.asarray(d0, dtype=jnp.float64),
         jnp.asarray(ts, dtype=jnp.float64),
-        jnp.asarray(phi_growth, dtype=jnp.float64),
+        jnp.asarray(phi_inc, dtype=jnp.float64),
+        jnp.asarray(psi_fuse, dtype=jnp.float64),
         jnp.asarray(save_ts_s, dtype=jnp.float64),
-        jnp.float64(params["P_s"]),
         n_ves_grid=n_ves_grid,
     )
     return t_close, d0, ts_ves, vol_ves, area_save, vol_save
@@ -271,6 +268,7 @@ def simulate_bulk_solution_gillespie(
     k_init, k_run = jax.random.split(key)
     mon0_boxes = jax.random.poisson(k_init, lam=mean_mon0, shape=(n_boxes,)).astype(jnp.int64)
     tubes0_boxes = jnp.zeros((n_boxes, max_bulk_tubes), dtype=jnp.int64)
+    zero_inflows = jnp.zeros((n_boxes, n_bulk_snapshots - 1), dtype=jnp.int64)
     keys = jax.random.split(k_run, n_boxes)
 
     res = _batched_variable_volume_ssa(
@@ -279,6 +277,7 @@ def simulate_bulk_solution_gillespie(
         vol_boxes,
         mon0_boxes,
         tubes0_boxes,
+        zero_inflows,
         ts_bulk,
         jnp.float64(params["k_nuc_dna"]),
         jnp.float64(params["n_nuc_dna"]),
@@ -427,8 +426,18 @@ def run_hybrid_coassembly(
     ts_ves_np = np.asarray(ts_ves)
     vol_ves_np = np.asarray(vol_ves)
 
+    # Smoluchowski 等渗囊泡融合带来的腔体积增量 ΔV_{i,m} 同步并入对应体积的环境小囊泡游离单体
+    dvol_seg = np.clip(np.diff(vol_ves_np, axis=1), 0.0, None)
+    t_mid_seg = 0.5 * (ts_ves_np[:, :-1] + ts_ves_np[:, 1:])
+    if mech == "M2_encapsulate" or bulk_pool is None:
+        c1_seg = np.full_like(t_mid_seg, dna0_mM)
+    else:
+        c1_seg = np.interp(t_mid_seg, bulk_pool["ts_bulk"], bulk_pool["c1_bulk_mM"])
+    lam_inflow = params["xi_mono"] * c1_seg * OMEGA_MM_PER_UM3 * dvol_seg
+    seg_inflows_np = rng.poisson(np.clip(lam_inflow, 0.0, None)).astype(np.int64)
+
     chunk_size = 64
-    order = np.argsort(mon0 + tubes0.sum(axis=-1))
+    order = np.argsort(mon0 + seg_inflows_np.sum(axis=-1) + tubes0.sum(axis=-1))
     n_pad = (-n_vesicles) % chunk_size
     padded_order = np.concatenate([order, np.zeros(n_pad, dtype=np.int64)]) if n_pad else order
 
@@ -449,6 +458,7 @@ def run_hybrid_coassembly(
             jnp.asarray(vol_ves_np[idx_chunk]),
             jnp.asarray(mon0[idx_chunk], dtype=jnp.int64),
             jnp.asarray(tubes0[idx_chunk], dtype=jnp.int64),
+            jnp.asarray(seg_inflows_np[idx_chunk], dtype=jnp.int64),
             save_ts_jax,
             jnp.float64(params["k_nuc_dna"]),
             jnp.float64(params["n_nuc_dna"]),

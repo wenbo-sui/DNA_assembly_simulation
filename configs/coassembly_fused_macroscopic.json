@@ -53,6 +53,12 @@
       "source": "literature",
       "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875 (油酸胶束并入既有双层膜慢相生长速率量级)"
     },
+    "k_fuse": {
+      "value": 2.0e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Nir, Bentz & Wilschut, Biochemistry 19, 6030–6036 (1980), doi:10.1021/bi00567a013; Cheng & Luisi, J. Phys. Chem. B 107, 10940–10945 (2003), doi:10.1021/jp034456p (高 Na+ 盐静电屏蔽下双分子 Smoluchowski 囊泡等渗碰撞融合速率常数)"
+    },
     "a_lipid": {
       "value": 0.15,
       "unit": "nm**2",
@@ -72,10 +78,10 @@
       "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005), doi:10.1073/pnas.0408440102 (脂肪酸囊泡膜渗透水通透系数)"
     },
     "P_s": {
-      "value": 2.0e-4,
+      "value": 0.0,
       "unit": "um/s",
       "source": "literature",
-      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005); Zhu & Szostak, J. Am. Chem. Soc. 131, 5705–5713 (2009), doi:10.1021/ja900919c (弱透膜缓冲溶质跨膜渗透引起数十分钟尺度体积膨胀)"
+      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005), doi:10.1073/pnas.0408440102 (TANa 缓冲液中 ~100 mM NaCl 在数小时尺度对油酸双层膜不透)"
     },
     "v_w": {
       "value": 1.8e-5,
@@ -84,10 +90,10 @@
       "ref": "液态水在室温下的偏摩尔体积 18 cm³/mol"
     },
     "c_out": {
-      "value": 200.0,
+      "value": 240.0,
       "unit": "mM",
       "source": "literature",
-      "ref": "0.2 M Bicine/Tris 标准油酸成囊缓冲液渗透压浓度 (Chen & Szostak 2004; Adamala & Szostak, Science 342, 1098, 2013)"
+      "ref": "TANa 等温组装缓冲液 (40 mM Tris, 20 mM Acetic acid, 100 mM NaCl) 总渗透摩尔浓度 ~240 mOsm"
     },
     "k_nuc_dna": {
       "value": 2.5e-7,

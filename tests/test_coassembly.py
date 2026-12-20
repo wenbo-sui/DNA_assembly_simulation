@@ -85,7 +85,7 @@ def test_de_novo_vesiculation_lag_phase_eliminated_by_seed_vesicles():
     seeded["state"]["ves/membrane_lipid"]["value"] = 1.0
     seeded["state"]["ves/conc"]["value"] = float(conc_pM)
     seeded["state"]["ves/volume_frac"]["value"] = float(vol_frac)
-    seeded["state"]["ves/solute_total"]["value"] = float(vol_frac * 200.0)
+    seeded["state"]["ves/solute_total"]["value"] = float(vol_frac * 240.0)
     ds_seeded = run(seeded)
 
     # 比较胶束消耗 50% 所需半衰期：有种子时显著短于无种子
@@ -101,6 +101,44 @@ def test_de_novo_vesiculation_lag_phase_eliminated_by_seed_vesicles():
     grad_fn = jax.grad(lambda k_m: prep.simulate({"k_mat": k_m})["ves/membrane_lipid"][-1])
     g = grad_fn(jnp.asarray(0.0012))
     assert np.isfinite(float(g))
+
+
+def test_smoluchowski_isotonic_fusion_analytic_and_pure_fick_zero_flux():
+    """验证热力学净化后的两项核心性质：
+    1. solute_permeation_rate 为纯 Fick 第一定律：等渗但非球形 (ν < 1) 时溶质通量严格为 0；
+    2. 无游离胶束时预存囊泡在 TANa 中的双分子融合精确服从 Smoluchowski 解析解
+       C_ves(t) = C0 / (1 + k_fuse · C0 · t)，单囊泡平均体积线性增长且全程严格等渗。
+    """
+    from plugins.membrane.physics import solute_permeation_rate
+
+    # 面积 25 µm²、体积 4 µm³ → ν ≈ 0.17 << 1（高度拉长扁平），但 c_in == c_out = 240 mM → 纯 Fick 通量必为 0
+    flux = solute_permeation_rate(
+        jnp.asarray(4.0), jnp.asarray(25.0), jnp.asarray(4.0 * 240.0), jnp.asarray(1e-3), jnp.asarray(240.0)
+    )
+    assert float(flux) == 0.0
+
+    cfg = json.loads((ROOT / "configs" / "coassembly_fused_macroscopic.json").read_text())
+    cfg["state"]["env/micelle_lipid"]["value"] = 0.0  # 无胶束：纯测试 Smoluchowski 囊泡融合解析解
+    c0_pM = 80.0
+    a_lip_um2 = 0.15e-6
+    n_a = 6.02214076e23
+    d0 = 1.6
+    a0 = np.pi * d0**2
+    v0 = (np.pi / 6.0) * d0**3
+    l0_mM = c0_pM * 1e-9 * (a0 / a_lip_um2)
+    vol_frac0 = (c0_pM * 1e-9 * n_a * v0) / 1e15
+    cfg["state"]["ves/membrane_lipid"]["value"] = float(l0_mM)
+    cfg["state"]["ves/conc"]["value"] = c0_pM
+    cfg["state"]["ves/volume_frac"]["value"] = float(vol_frac0)
+    cfg["state"]["ves/solute_total"]["value"] = float(vol_frac0 * 240.0)
+
+    ds = run(cfg)
+    ts = ds["t"].values
+    k_fuse_pM = 2.0e6 * 1e-12  # 2e6 1/(M*s) = 2e-6 1/(pM*s)
+    expected_c = c0_pM / (1.0 + k_fuse_pM * c0_pM * ts)
+    np.testing.assert_allclose(ds["ves/conc"].values, expected_c, rtol=1e-6)
+    np.testing.assert_allclose(ds["ves/mean_volume"].values, v0 * (1.0 + k_fuse_pM * c0_pM * ts), rtol=1e-6)
+    np.testing.assert_allclose(ds["ves/solute_total"].values / ds["ves/volume_frac"].values, 240.0, rtol=1e-9)
 
 
 def test_giddings_rigid_rod_capture_factor_exact_geometry():
