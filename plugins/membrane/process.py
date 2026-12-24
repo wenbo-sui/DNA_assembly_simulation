@@ -240,3 +240,89 @@ class DeNovoVesiculation:
                 1.0,
             ),
         }
+
+
+class MinimalDeNovoVesiculation:
+    """精简 3 变量油酸自发成囊、膜生长与等渗碰撞融合 ODE（默认模型，与完整版 DeNovoVesiculation 并存）。
+
+    仅追踪 3 个宏观状态（env/micelle_lipid, ves/membrane_lipid, ves/conc），省去开放双层片中间态
+    与等渗 TANa 下恒为零的跨膜水/溶质渗透方程。
+    文献依据：Rasi, Mavelli & Luisi (2003) JPCB 107, 14068；Blöchliger et al. (1998) JPCB 102, 10383；
+    Chen & Szostak (2004) Biophys. J. 87, 988；Nir, Bentz & Wilschut (1980) Biochemistry 19, 6030；
+    Cheng & Luisi (2003) JPCB 107, 10940。
+    """
+
+    name = "membrane.minimal_de_novo_vesiculation"
+    parameters = {
+        "cac": "mM",
+        "k_nuc_v": "1/s",
+        "n_nuc_v": "dimensionless",
+        "k_mat": "1/(mM*s)",
+        "k_inc": "1/(mM*s)",
+        "k_fuse": "1/(pM*s)",
+        "a_lipid": "um**2",
+        "d0_ves": "um",
+    }
+    inputs = {
+        "env/micelle_lipid": "mM",
+        "ves/membrane_lipid": "mM",
+        "ves/conc": "pM",
+    }
+    outputs = dict(inputs)
+    derived_units = {
+        "ves/number": "1/m**3",
+        "ves/closure_flux": "1/(m**3*s)",
+        "ves/mean_area": "um**2",
+        "ves/equiv_diameter": "um",
+    }
+    differentiable = True
+
+    def rhs(self, state: State, params: Params) -> State:
+        d_m, d_l, _, d_ves_conc, _ = physics.minimal_de_novo_vesiculation_rates(
+            state["env/micelle_lipid"],
+            state["ves/membrane_lipid"],
+            state["ves/conc"],
+            params["cac"],
+            params["k_nuc_v"],
+            params["n_nuc_v"],
+            params["k_mat"],
+            params["k_inc"],
+            params["k_fuse"],
+            params["a_lipid"],
+            params["d0_ves"],
+        )
+        return {
+            "env/micelle_lipid": d_m,
+            "ves/membrane_lipid": d_l,
+            "ves/conc": d_ves_conc,
+        }
+
+    def timescale(self, state: State, params: Params):
+        m_eff = safe_ratio(state["env/micelle_lipid"], 1.0, 1.0)
+        c_ves = jnp.clip(state["ves/conc"], 0.0, None)
+        rate = (params["k_mat"] + params["k_inc"]) * m_eff + params["k_nuc_v"] + params["k_fuse"] * c_ves
+        return 1.0 / jnp.maximum(rate, 1e-12)
+
+    def derived(self, state: State, params: Params) -> State:
+        n_per_m3 = state["ves/conc"] * 1e-9 * physics.N_A
+        total_area = state["ves/membrane_lipid"] * params["a_lipid"] * physics.N_A
+        mean_a = safe_ratio(total_area, n_per_m3, 0.0)
+        _, _, j_birth_pM, _, _ = physics.minimal_de_novo_vesiculation_rates(
+            state["env/micelle_lipid"],
+            state["ves/membrane_lipid"],
+            state["ves/conc"],
+            params["cac"],
+            params["k_nuc_v"],
+            params["n_nuc_v"],
+            params["k_mat"],
+            params["k_inc"],
+            params["k_fuse"],
+            params["a_lipid"],
+            params["d0_ves"],
+        )
+        return {
+            "ves/number": n_per_m3,
+            "ves/closure_flux": j_birth_pM * 1e-9 * physics.N_A,
+            "ves/mean_area": mean_a,
+            "ves/equiv_diameter": jnp.sqrt(jnp.maximum(mean_a, 0.0) / jnp.pi),
+        }

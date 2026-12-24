@@ -33,26 +33,22 @@ from plugins.dna_nanotube.gillespie import simulate_variable_volume_gillespie
 from plugins.dna_nanotube.physics import OMEGA_MM_PER_UM3, rigid_rod_capture_factor, tiles_to_length_um
 from plugins.dna_nanotube.process import BulkNanotubeMoment
 from plugins.membrane import physics as mem_physics
-from plugins.membrane.process import DeNovoVesiculation
+from plugins.membrane.process import DeNovoVesiculation, MinimalDeNovoVesiculation
 
 MECHANISMS = ("M1_capture", "M2_encapsulate", "M3_concurrent")
+VESICLE_ODE_MODES = ("minimal", "full")
 
-REQUIRED_PARAMS = {
-    # 油酸自发成囊与膜生长参数
+MINIMAL_REQUIRED_PARAMS = {
+    # 精简版 3 变量油酸自发成囊、膜生长与等渗融合参数（默认）
     "cac": "mM",
     "k_nuc_v": "1/s",
     "n_nuc_v": "dimensionless",
     "k_mat": "1/(mM*s)",
-    "k_close": "1/s",
     "k_inc": "1/(mM*s)",
     "k_fuse": "1/(pM*s)",
     "a_lipid": "um**2",
     "d0_ves": "um",
     "sigma_ln_d0": "dimensionless",
-    "P_f": "um/s",
-    "P_s": "um/s",
-    "v_w": "m**3/mol",
-    "c_out": "mM",
     # DNA 纳米管成核与生长参数
     "k_nuc_dna": "1/s",
     "n_nuc_dna": "dimensionless",
@@ -69,6 +65,17 @@ REQUIRED_PARAMS = {
     "min_visible_tube": "um",
 }
 
+FULL_EXTRA_PARAMS = {
+    # 完整 6 变量版（含开放双层圆盘中间态 + Kedem–Katchalsky 渗透 + Fick 跨膜扩散）额外参数
+    "k_close": "1/s",
+    "P_f": "um/s",
+    "P_s": "um/s",
+    "v_w": "m**3/mol",
+    "c_out": "mM",
+}
+
+REQUIRED_PARAMS = {**MINIMAL_REQUIRED_PARAMS, **FULL_EXTRA_PARAMS}
+
 
 @dataclass
 class HybridResult:
@@ -83,6 +90,7 @@ class HybridResult:
     summary: list[dict[str, float]]
     overflow_count: int
     mean_events_per_vesicle: float
+    vesicle_ode_mode: str = "minimal"
 
 
 def _load_cfg(config: dict[str, Any] | str | Path) -> dict[str, Any]:
@@ -98,27 +106,47 @@ def solve_macroscopic_ode(
     t_end_s: float,
     n_ode_points: int = 401,
     seed_vesicle_lipid_mM: float = 0.0,
+    vesicle_ode_mode: str = "minimal",
 ) -> dict[str, np.ndarray]:
-    """用 core.fused.solve (diffrax Kvaerno5) 求解宏观油酸自发成囊 ODE 与体相纳米管矩 ODE。"""
-    procs = [DeNovoVesiculation(), BulkNanotubeMoment()]
+    """用 core.fused.solve (diffrax Kvaerno5) 求解宏观油酸自发成囊 ODE 与体相纳米管矩 ODE。
+
+    vesicle_ode_mode:
+        - "minimal"（默认）：3 变量精简油酸 ODE (MinimalDeNovoVesiculation: M, L_ves, C_ves)；
+        - "full"：6 变量完整油酸 ODE (DeNovoVesiculation: 含圆盘中间态 B 及渗透/溶质扩散项)。
+    """
+    if vesicle_ode_mode not in VESICLE_ODE_MODES:
+        raise ValueError(f"未知 vesicle_ode_mode {vesicle_ode_mode!r}，可选 {VESICLE_ODE_MODES}")
+
     a0_each = np.pi * params["d0_ves"] ** 2
     v0_each = (np.pi / 6.0) * params["d0_ves"] ** 3
     lipids_per_ves = a0_each / params["a_lipid"]
     conc_pM0 = 1e9 * seed_vesicle_lipid_mM / lipids_per_ves if lipids_per_ves > 0 else 0.0
-    n_ves0 = conc_pM0 * 1e-9 * mem_physics.N_A
-    vol_frac0 = (n_ves0 * v0_each) / 1e15  # mL/L
 
-    y0 = {
-        "env/micelle_lipid": m0_mM,
-        "env/bilayer_lipid": 0.0,
-        "ves/membrane_lipid": seed_vesicle_lipid_mM,
-        "ves/conc": conc_pM0,
-        "ves/volume_frac": vol_frac0,
-        "ves/solute_total": vol_frac0 * params["c_out"],
-        "dna/monomer": dna0_mM * 1e6,  # mM -> nM
-        "dna/tube_conc": 0.0,
-        "dna/polymer_tile": 0.0,
-    }
+    if vesicle_ode_mode == "minimal":
+        procs = [MinimalDeNovoVesiculation(), BulkNanotubeMoment()]
+        y0 = {
+            "env/micelle_lipid": m0_mM,
+            "ves/membrane_lipid": seed_vesicle_lipid_mM,
+            "ves/conc": conc_pM0,
+            "dna/monomer": dna0_mM * 1e6,  # mM -> nM
+            "dna/tube_conc": 0.0,
+            "dna/polymer_tile": 0.0,
+        }
+    else:
+        procs = [DeNovoVesiculation(), BulkNanotubeMoment()]
+        n_ves0 = conc_pM0 * 1e-9 * mem_physics.N_A
+        vol_frac0 = (n_ves0 * v0_each) / 1e15  # mL/L
+        y0 = {
+            "env/micelle_lipid": m0_mM,
+            "env/bilayer_lipid": 0.0,
+            "ves/membrane_lipid": seed_vesicle_lipid_mM,
+            "ves/conc": conc_pM0,
+            "ves/volume_frac": vol_frac0,
+            "ves/solute_total": vol_frac0 * params["c_out"],
+            "dna/monomer": dna0_mM * 1e6,  # mM -> nM
+            "dna/tube_conc": 0.0,
+            "dna/polymer_tile": 0.0,
+        }
     # BulkNanotubeMoment 的内部浓度单位为 nM，而 hybrid.REQUIRED_PARAMS 为 mM：精确换算对应参数
     p_macro = dict(params)
     p_macro["c_crit_dna"] = params["c_crit_dna"] * 1e6  # mM -> nM
@@ -350,6 +378,7 @@ def run_hybrid_coassembly(
     mechanism: str | None = None,
     param_overrides: dict[str, float] | None = None,
     state_overrides: dict[str, float] | None = None,
+    vesicle_ode_mode: str | None = None,
 ) -> HybridResult:
     """运行单种机制的油酸 ODE + DNA 纳米管变体积 Gillespie 混合模拟。"""
     cfg = _load_cfg(config)
@@ -357,8 +386,14 @@ def run_hybrid_coassembly(
     if mech not in MECHANISMS:
         raise ValueError(f"未知机制 {mech!r}，可选 {MECHANISMS}")
 
+    sim_cfg = cfg.get("hybrid", {})
+    ode_mode = vesicle_ode_mode or sim_cfg.get("vesicle_ode_mode", "minimal")
+    if ode_mode not in VESICLE_ODE_MODES:
+        raise ValueError(f"未知 vesicle_ode_mode {ode_mode!r}，可选 {VESICLE_ODE_MODES}")
+
+    req_params = MINIMAL_REQUIRED_PARAMS if ode_mode == "minimal" else REQUIRED_PARAMS
     registry = ParamRegistry.from_dict(cfg["params"])
-    params = registry.resolve(REQUIRED_PARAMS)
+    params = registry.resolve(req_params)
     if param_overrides:
         params.update(param_overrides)
 
@@ -380,7 +415,6 @@ def run_hybrid_coassembly(
     else:
         save_ts_s = np.linspace(0.0, t_end_s, int(t_cfg.get("n_points", 25)))
 
-    sim_cfg = cfg.get("hybrid", {})
     seed = int(cfg.get("seed", 0))
     n_vesicles = int(sim_cfg.get("n_vesicles", 512))
     n_ves_grid = int(sim_cfg.get("n_ves_grid", 81))
@@ -389,11 +423,12 @@ def run_hybrid_coassembly(
     bulk_box_um3 = float(sim_cfg.get("bulk_box_volume_um3", 60.0))
     max_bulk_tubes = int(sim_cfg.get("max_bulk_tubes", 256))
 
-    # 1. 宏观油酸成囊与体相平均场基准 ODE
+    # 1. 宏观油酸成囊与体相平均场基准 ODE（默认使用精简 3 变量版，亦可通过 vesicle_ode_mode="full" 切换完整版）
     bulk_ode = solve_macroscopic_ode(
         params, m0_mM, dna0_mM, t_end_s,
         n_ode_points=int(sim_cfg.get("n_ode_points", 401)),
         seed_vesicle_lipid_mM=seed_ves_mM,
+        vesicle_ode_mode=ode_mode,
     )
 
     # 2. 抽样囊泡闭合时间窗与每个囊泡的连续变体积 ODE 轨迹 V_i(t)
@@ -510,4 +545,5 @@ def run_hybrid_coassembly(
         summary=summary,
         overflow_count=int(np.sum(np.asarray(ssa_out["overflow"]))),
         mean_events_per_vesicle=float(np.mean(np.asarray(ssa_out["event_count"]))),
+        vesicle_ode_mode=ode_mode,
     )

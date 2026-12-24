@@ -1,0 +1,181 @@
+{
+  "description": "完整版（保留备用）：6 变量油酸囊泡 ODE (含开放圆盘中间态 B 与跨膜水/溶质渗透 DeNovoVesiculation) + DNA 纳米管动态变体积 Gillespie (Carletti & Filisetti 2012) 混合模拟配置。",
+  "seed": 2026,
+  "mechanism": "M2_encapsulate",
+  "state": {
+    "env/micelle_lipid": {"value": 5.0, "unit": "mM"},
+    "dna/monomer": {"value": 300.0, "unit": "nM"}
+  },
+  "hybrid": {
+    "vesicle_ode_mode": "full",
+    "n_vesicles": 600,
+    "n_ves_grid": 81,
+    "n_ode_points": 401,
+    "max_ves_tubes": 48,
+    "n_bulk_boxes": 16,
+    "bulk_box_volume_um3": 60.0,
+    "max_bulk_tubes": 256
+  },
+  "params": {
+    "cac": {
+      "value": 0.15,
+      "unit": "mM",
+      "source": "literature",
+      "ref": "Budin, Bruckner & Szostak, J. Am. Chem. Soc. 131, 9628–9629 (2009), doi:10.1021/ja9029818"
+    },
+    "k_nuc_v": {
+      "value": 1.5e-6,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Blöchliger, Blocher, Walde & Luisi, J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w; Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
+    },
+    "n_nuc_v": {
+      "value": 2.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
+    },
+    "k_mat": {
+      "value": 0.0012,
+      "unit": "1/(mM*s)",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
+    },
+    "k_close": {
+      "value": 0.008,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Leng, Egelhaaf & Cates, Biophys. J. 85, 1624–1646 (2003), doi:10.1016/S0006-3495(03)74593-7"
+    },
+    "k_inc": {
+      "value": 0.0007,
+      "unit": "1/(mM*s)",
+      "source": "literature",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875"
+    },
+    "k_fuse": {
+      "value": 2.0e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Nir, Bentz & Wilschut, Biochemistry 19, 6030–6036 (1980), doi:10.1021/bi00567a013; Cheng & Luisi, J. Phys. Chem. B 107, 10940–10945 (2003), doi:10.1021/jp034456p"
+    },
+    "a_lipid": {
+      "value": 0.15,
+      "unit": "nm**2",
+      "source": "literature",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875"
+    },
+    "d0_ves": {
+      "value": 1.6,
+      "unit": "um",
+      "source": "literature",
+      "ref": "Blöchliger et al., J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w"
+    },
+    "sigma_ln_d0": {
+      "value": 0.45,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Blöchliger et al., J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w"
+    },
+    "P_f": {
+      "value": 30.0,
+      "unit": "um/s",
+      "source": "literature",
+      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005), doi:10.1073/pnas.0408440102"
+    },
+    "P_s": {
+      "value": 0.0,
+      "unit": "um/s",
+      "source": "literature",
+      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005), doi:10.1073/pnas.0408440102"
+    },
+    "v_w": {
+      "value": 1.8e-5,
+      "unit": "m**3/mol",
+      "source": "literature",
+      "ref": "液态水室温偏摩尔体积"
+    },
+    "c_out": {
+      "value": 240.0,
+      "unit": "mM",
+      "source": "literature",
+      "ref": "TANa 等温组装缓冲液总渗透压浓度 ~240 mOsm"
+    },
+    "k_nuc_dna": {
+      "value": 2.5e-7,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Schulman & Winfree, PNAS 104, 15236–15241 (2007), doi:10.1073/pnas.0701467104; Mardanlou et al., Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0"
+    },
+    "n_nuc_dna": {
+      "value": 3.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Schulman & Winfree, PNAS 104, 15236–15241 (2007); Mardanlou et al., Nat. Comput. 17, 183–199 (2018)"
+    },
+    "k_elong": {
+      "value": 3.47e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Mardanlou, Yaghoubi, Green, Subramanian, Hariadi, Kim & Franco, Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0"
+    },
+    "c_crit_dna": {
+      "value": 0.11,
+      "unit": "uM",
+      "source": "literature",
+      "ref": "Mardanlou et al., Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0"
+    },
+    "k_join": {
+      "value": 1.0e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Pacella, Mardanlou, Agarwal, Patel, Jelezniakov, Mohammed, Franco & Schulman, Mol. Syst. Des. Eng. 5, 559–570 (2020), doi:10.1039/C9ME00068B"
+    },
+    "tile_length": {
+      "value": 14.3,
+      "unit": "nm",
+      "source": "literature",
+      "ref": "Rothemund, Ekani-Nkodo, Papadakis, Kumar, Fygenson & Winfree, J. Am. Chem. Soc. 126, 16344–16352 (2004), doi:10.1021/ja044319l"
+    },
+    "tiles_per_ring": {
+      "value": 7.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Rothemund et al., J. Am. Chem. Soc. 126, 16344–16352 (2004), doi:10.1021/ja044319l"
+    },
+    "xi_mono": {
+      "value": 1.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Luisi, Allegretti, Pereira de Souza, Steiniger, Fahr & Stano, ChemBioChem 11, 1989–1992 (2010), doi:10.1002/cbic.201000381"
+    },
+    "xi_tube": {
+      "value": 1.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Giddings, Kucera, Russell & Myers, J. Phys. Chem. 72, 4397–4408 (1968), doi:10.1021/j100859a008"
+    },
+    "det_d_min": {
+      "value": 1.0,
+      "unit": "um",
+      "source": "estimate",
+      "ref": "40× 倒置显微镜可分割最小囊泡直径 (见 docs/VESICLE_METHOD_SHARE.md, 0.158 µm/pixel)"
+    },
+    "det_d_width": {
+      "value": 0.15,
+      "unit": "um",
+      "source": "estimate",
+      "ref": "显微镜囊泡检测阈值平滑宽度"
+    },
+    "min_visible_tube": {
+      "value": 0.30,
+      "unit": "um",
+      "source": "literature",
+      "ref": "光学荧光显微衍射极限 (~300 nm ≈ 2 pixels @ 0.158 µm/pixel)"
+    }
+  },
+  "time": {
+    "t_end": {"value": 240, "unit": "min"},
+    "save_times_min": [10.0, 30.0, 60.0, 120.0, 240.0]
+  }
+}

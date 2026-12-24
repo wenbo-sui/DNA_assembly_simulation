@@ -1,0 +1,117 @@
+{
+  "description": "默认精简宏观平均场融合路径配置：3 变量精简油酸自发成囊 ODE (MinimalDeNovoVesiculation) + 体相 DNA 纳米管矩方程 ODE (BulkNanotubeMoment)，直接由 core.run.run 求解，端到端可微。",
+  "seed": 42,
+  "processes": [
+    "plugins.membrane.process:MinimalDeNovoVesiculation",
+    "plugins.dna_nanotube.process:BulkNanotubeMoment"
+  ],
+  "state": {
+    "env/micelle_lipid": {"value": 5.0, "unit": "mM"},
+    "ves/membrane_lipid": {"value": 0.0, "unit": "mM"},
+    "ves/conc": {"value": 0.0, "unit": "pM"},
+    "dna/monomer": {"value": 300.0, "unit": "nM"},
+    "dna/tube_conc": {"value": 0.0, "unit": "nM"},
+    "dna/polymer_tile": {"value": 0.0, "unit": "nM"}
+  },
+  "params": {
+    "cac": {
+      "value": 0.15,
+      "unit": "mM",
+      "source": "literature",
+      "ref": "Budin, Bruckner & Szostak, J. Am. Chem. Soc. 131, 9628–9629 (2009), doi:10.1021/ja9029818"
+    },
+    "k_nuc_v": {
+      "value": 1.5e-6,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199; Blöchliger et al., J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w"
+    },
+    "n_nuc_v": {
+      "value": 2.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
+    },
+    "k_mat": {
+      "value": 0.0012,
+      "unit": "1/(mM*s)",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
+    },
+    "k_inc": {
+      "value": 0.0007,
+      "unit": "1/(mM*s)",
+      "source": "literature",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875"
+    },
+    "k_fuse": {
+      "value": 2.0e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Nir, Bentz & Wilschut, Biochemistry 19, 6030–6036 (1980), doi:10.1021/bi00567a013; Cheng & Luisi, J. Phys. Chem. B 107, 10940–10945 (2003), doi:10.1021/jp034456p"
+    },
+    "a_lipid": {
+      "value": 0.15,
+      "unit": "nm**2",
+      "source": "literature",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875"
+    },
+    "d0_ves": {
+      "value": 1.6,
+      "unit": "um",
+      "source": "literature",
+      "ref": "Blöchliger et al., J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w"
+    },
+    "k_nuc_dna": {
+      "value": 2.5e-7,
+      "unit": "1/s",
+      "source": "literature",
+      "ref": "Schulman & Winfree, PNAS 104, 15236–15241 (2007), doi:10.1073/pnas.0701467104; Mardanlou et al., Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0"
+    },
+    "n_nuc_dna": {
+      "value": 3.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Schulman & Winfree, PNAS 104, 15236–15241 (2007); Mardanlou et al., Nat. Comput. 17, 183–199 (2018)"
+    },
+    "k_elong": {
+      "value": 3.47e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Mardanlou, Yaghoubi, Green, Subramanian, Hariadi, Kim & Franco, Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0"
+    },
+    "c_crit_dna": {
+      "value": 0.11,
+      "unit": "uM",
+      "source": "literature",
+      "ref": "Mardanlou et al., Nat. Comput. 17, 183–199 (2018), doi:10.1007/s11047-017-9641-0"
+    },
+    "k_join": {
+      "value": 1.0e6,
+      "unit": "1/(M*s)",
+      "source": "literature",
+      "ref": "Pacella, Mardanlou, Agarwal, Patel, Jelezniakov, Mohammed, Franco & Schulman, Mol. Syst. Des. Eng. 5, 559–570 (2020), doi:10.1039/C9ME00068B"
+    },
+    "tile_length": {
+      "value": 14.3,
+      "unit": "nm",
+      "source": "literature",
+      "ref": "Rothemund, Ekani-Nkodo, Papadakis, Kumar, Fygenson & Winfree, J. Am. Chem. Soc. 126, 16344–16352 (2004), doi:10.1021/ja044319l"
+    },
+    "tiles_per_ring": {
+      "value": 7.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Rothemund et al., J. Am. Chem. Soc. 126, 16344–16352 (2004), doi:10.1021/ja044319l"
+    }
+  },
+  "solver": {
+    "method": "Kvaerno5",
+    "rtol": 1e-10,
+    "atol": 1e-14
+  },
+  "time": {
+    "t_end": {"value": 240, "unit": "min"},
+    "n_points": 241
+  }
+}

@@ -126,3 +126,53 @@ def de_novo_vesiculation_rates(
     d_ves_lipid = r_close + r_grow
     d_ves_conc = j_close_pM - r_fuse_pM
     return d_micelle, d_bilayer, d_ves_lipid, j_close_pM, d_ves_conc, v0_each
+
+
+def minimal_de_novo_vesiculation_rates(
+    micelle_lipid: Array,
+    ves_lipid: Array,
+    ves_conc_pM: Array,
+    cac: Array,
+    k_nuc_v: Array,
+    n_nuc_v: Array,
+    k_mat: Array,
+    k_inc: Array,
+    k_fuse: Array,
+    a_lipid: Array,
+    d0_ves: Array,
+) -> tuple[Array, Array, Array, Array, Array]:
+    """精简 3 变量油酸自发成囊、膜生长与等渗囊泡融合 ODE（M, L_ves, C_ves）。
+
+    去掉开放双层圆盘中间态 B(t) 与等渗条件下恒为零的跨膜水/溶质渗透项，保留 3 组核心文献公式：
+    1. Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199；
+       Blöchliger, Blocher, Walde & Luisi, J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w
+       （过饱和自发成核 + 既有囊泡膜基质效应自催化直接生成闭合囊泡：r_form = r_nuc + k_mat·M_eff·L_ves）。
+    2. Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875
+       （既有囊泡吸收胶束扩膜生长：r_grow = k_inc·M_eff·L_ves）。
+    3. Nir, Bentz & Wilschut, Biochemistry 19, 6030–6036 (1980), doi:10.1021/bi00567a013；
+       Cheng & Luisi, J. Phys. Chem. B 107, 10940–10945 (2003), doi:10.1021/jp034456p
+       （等渗碰撞融合伴随内腔水相体积合并：dC_ves/dt = J_birth − k_fuse·C_ves²；k_fuse=0 时退化为纯油酸常体积极限）。
+
+    返回 (d_micelle_mM, d_ves_lipid_mM, j_birth_pM, d_ves_conc_pM, v0_each_um3)。
+    """
+    m_eff = jax.nn.softplus((micelle_lipid - cac) / 1e-4) * 1e-4
+    l_pos = jnp.clip(ves_lipid, 0.0, None)
+    c_ves_pos = jnp.clip(ves_conc_pM, 0.0, None)
+
+    supersat = m_eff / cac
+    r_nuc = k_nuc_v * cac * jnp.power(supersat + 1e-12, n_nuc_v) - k_nuc_v * cac * jnp.power(1e-12, n_nuc_v)
+    r_mat = k_mat * m_eff * l_pos
+    r_form = jnp.clip(r_nuc, 0.0, None) + r_mat
+
+    a0_each = jnp.pi * d0_ves**2  # µm²
+    v0_each = (jnp.pi / 6.0) * d0_ves**3  # µm³
+    lipids_per_vesicle = a0_each / a_lipid
+    j_birth_pM = 1e9 * r_form / lipids_per_vesicle  # pM/s
+
+    r_grow = k_inc * m_eff * l_pos  # mM/s
+    r_fuse_pM = k_fuse * (c_ves_pos**2)  # pM/s
+
+    d_micelle = -(r_form + r_grow)
+    d_ves_lipid = r_form + r_grow
+    d_ves_conc = j_birth_pM - r_fuse_pM
+    return d_micelle, d_ves_lipid, j_birth_pM, d_ves_conc, v0_each

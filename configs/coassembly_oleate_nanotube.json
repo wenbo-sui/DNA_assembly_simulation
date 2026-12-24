@@ -1,5 +1,5 @@
 {
-  "description": "油酸囊泡 ODE + DNA 纳米管动态变体积 Gillespie (Carletti & Filisetti 2012) 混合模拟配置：DNA tile 预置于油酸缓冲液中，投加碱性油酸胶束后触发自发成囊与纳米管组装，对比 M1（先成管后捕获）与 M2（先包封单体后腔内成核生长）。",
+  "description": "默认精简版：3 变量油酸囊泡 ODE (MinimalDeNovoVesiculation: Rasi, Mavelli & Luisi 2003 + Chen & Szostak 2004 + Nir et al. 1980 / Cheng & Luisi 2003) + DNA 纳米管动态变体积 Gillespie (Carletti & Filisetti 2012) 混合模拟配置。如需启用含圆盘中间态与跨膜渗透的完整 6 变量 ODE，可将 hybrid.vesicle_ode_mode 设为 \"full\"（见 configs/coassembly_oleate_nanotube_full.json）。",
   "seed": 2026,
   "mechanism": "M2_encapsulate",
   "state": {
@@ -7,6 +7,7 @@
     "dna/monomer": {"value": 300.0, "unit": "nM"}
   },
   "hybrid": {
+    "vesicle_ode_mode": "minimal",
     "n_vesicles": 600,
     "n_ves_grid": 81,
     "n_ode_points": 401,
@@ -26,7 +27,7 @@
       "value": 1.5e-6,
       "unit": "1/s",
       "source": "literature",
-      "ref": "Blöchliger, Blocher, Walde & Luisi, J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w; Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199; Blöchliger, Blocher, Walde & Luisi, J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w"
     },
     "n_nuc_v": {
       "value": 2.0,
@@ -40,12 +41,6 @@
       "source": "literature",
       "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
     },
-    "k_close": {
-      "value": 0.008,
-      "unit": "1/s",
-      "source": "literature",
-      "ref": "Leng, Egelhaaf & Cates, Biophys. J. 85, 1624–1646 (2003), doi:10.1016/S0006-3495(03)74593-7"
-    },
     "k_inc": {
       "value": 0.0007,
       "unit": "1/(mM*s)",
@@ -56,7 +51,7 @@
       "value": 2.0e6,
       "unit": "1/(M*s)",
       "source": "literature",
-      "ref": "Nir, Bentz & Wilschut, Biochemistry 19, 6030–6036 (1980), doi:10.1021/bi00567a013; Cheng & Luisi, J. Phys. Chem. B 107, 10940–10945 (2003), doi:10.1021/jp034456p (TANa 高盐屏蔽下 Smoluchowski 双分子囊泡等渗碰撞融合速率)"
+      "ref": "Nir, Bentz & Wilschut, Biochemistry 19, 6030–6036 (1980), doi:10.1021/bi00567a013; Cheng & Luisi, J. Phys. Chem. B 107, 10940–10945 (2003), doi:10.1021/jp034456p (TANa 等渗双分子囊泡碰撞融合速率；设 k_fuse=0 退化为纯油酸常体积极限)"
     },
     "a_lipid": {
       "value": 0.15,
@@ -75,30 +70,6 @@
       "unit": "dimensionless",
       "source": "literature",
       "ref": "Blöchliger et al., J. Phys. Chem. B 102, 10383–10390 (1998), doi:10.1021/jp981234w (自发成囊对数正态多分散宽度)"
-    },
-    "P_f": {
-      "value": 30.0,
-      "unit": "um/s",
-      "source": "literature",
-      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005), doi:10.1073/pnas.0408440102"
-    },
-    "P_s": {
-      "value": 0.0,
-      "unit": "um/s",
-      "source": "literature",
-      "ref": "Sacerdote & Szostak, PNAS 102, 6004–6008 (2005), doi:10.1073/pnas.0408440102 (TANa 含 ~100 mM 不透膜 NaCl，等渗平衡)"
-    },
-    "v_w": {
-      "value": 1.8e-5,
-      "unit": "m**3/mol",
-      "source": "literature",
-      "ref": "液态水室温偏摩尔体积"
-    },
-    "c_out": {
-      "value": 240.0,
-      "unit": "mM",
-      "source": "literature",
-      "ref": "TANa 等温组装缓冲液 (40 mM Tris, 20 mM Acetic acid, 100 mM NaCl) 总渗透压浓度 ~240 mOsm"
     },
     "k_nuc_dna": {
       "value": 2.5e-7,
@@ -146,7 +117,7 @@
       "value": 1.0,
       "unit": "dimensionless",
       "source": "literature",
-      "ref": "Luisi, Allegretti, Pereira de Souza, Steiniger, Fahr & Stano, ChemBioChem 11, 1989–1992 (2010), doi:10.1002/cbic.201000381 (基准统计泊松包封系数 ξ=1；超浓缩包封时 ξ>1)"
+      "ref": "Luisi, Allegretti, Pereira de Souza, Steiniger, Fahr & Stano, ChemBioChem 11, 1989–1992 (2010), doi:10.1002/cbic.201000381 (基准统计泊松包封系数 ξ=1)"
     },
     "xi_tube": {
       "value": 1.0,

@@ -255,14 +255,58 @@ def test_gillespie_mass_conservation_and_dilution_depolymerization():
     assert int(res_depoly["monomers"][-1]) == 80
 
 
+def test_minimal_vesiculation_default_conservation_lag_fusion_and_mode_switch():
+    """验证默认精简 3 变量油酸 ODE (MinimalDeNovoVesiculation) 的守恒律、基质效应、Smoluchowski 解析解及模式切换。"""
+    base = json.loads((ROOT / "configs" / "coassembly_minimal_macroscopic.json").read_text())
+    ds = run(base)
+
+    # 1. 两态脂质严格守恒 M(t) + L_ves(t) == 5.0 mM，且只含 3 个囊泡状态（无圆盘中间态与渗透冗余态）
+    assert "env/bilayer_lipid" not in ds
+    total_lipid = ds["env/micelle_lipid"].values + ds["ves/membrane_lipid"].values
+    np.testing.assert_allclose(total_lipid, 5.0, rtol=1e-9)
+    assert ds["env/micelle_lipid"].values[-1] == pytest.approx(0.15, abs=5e-3)
+
+    # 2. 无种子滞后期 > 5 min，预存种子囊泡消除滞后期，且端到端可微
+    ts = ds["t"].values
+    t_peak_unseeded = ts[int(np.argmax(ds["ves/closure_flux"].values))]
+    assert t_peak_unseeded > 300.0
+
+    seeded = copy.deepcopy(base)
+    a_lip_um2 = 0.15e-6
+    a0 = np.pi * (1.6**2)
+    seeded["state"]["ves/membrane_lipid"]["value"] = 1.0
+    seeded["state"]["ves/conc"]["value"] = float(1e9 * 1.0 / (a0 / a_lip_um2))
+    ds_seeded = run(seeded)
+    half_level = 0.5 * (5.0 + 0.15)
+    t50_unseeded = float(np.interp(half_level, ds["env/micelle_lipid"].values[::-1], ts[::-1]))
+    t50_seeded = float(np.interp(half_level, ds_seeded["env/micelle_lipid"].values[::-1], ts[::-1]))
+    assert t50_seeded < 0.45 * t50_unseeded
+
+    prep = prepare(base)
+    g = jax.grad(lambda k_m: prep.simulate({"k_mat": k_m})["ves/membrane_lipid"][-1])(jnp.asarray(0.0012))
+    assert np.isfinite(float(g))
+
+    # 3. 无胶束时精确退化为 Smoluchowski 碰撞融合解析解 C_ves(t) = C0 / (1 + k_fuse · C0 · t)
+    fuse_cfg = copy.deepcopy(base)
+    fuse_cfg["state"]["env/micelle_lipid"]["value"] = 0.0
+    c0_pM = 80.0
+    fuse_cfg["state"]["ves/membrane_lipid"]["value"] = float(c0_pM * 1e-9 * (a0 / a_lip_um2))
+    fuse_cfg["state"]["ves/conc"]["value"] = c0_pM
+    ds_fuse = run(fuse_cfg)
+    k_fuse_pM = 2.0e6 * 1e-12
+    np.testing.assert_allclose(ds_fuse["ves/conc"].values, c0_pM / (1.0 + k_fuse_pM * c0_pM * ts), rtol=1e-6)
+
+
 def test_hybrid_m1_vs_m2_reproducibility_and_discriminating_signatures():
-    """端到端混合模拟：同一种子逐位复现，且 M1 与 M2 展现出预期物理判别特征。"""
+    """端到端混合模拟（默认精简版 + 备用完整版均可运行）：同一种子逐位复现，且 M1 与 M2 展现出预期物理判别特征。"""
     cfg = json.loads((ROOT / "configs" / "coassembly_oleate_nanotube.json").read_text())
     cfg["hybrid"]["n_vesicles"] = 160
     cfg["hybrid"]["n_bulk_boxes"] = 4
 
     r2_a = run_hybrid_coassembly(cfg, mechanism="M2_encapsulate")
     r2_b = run_hybrid_coassembly(cfg, mechanism="M2_encapsulate")
+    assert r2_a.vesicle_ode_mode == "minimal"
+    assert "env/bilayer_lipid" not in r2_a.bulk_ode
     np.testing.assert_array_equal(r2_a.metrics["total_tiles"], r2_b.metrics["total_tiles"])
     assert r2_a.overflow_count == 0
 
@@ -274,3 +318,11 @@ def test_hybrid_m1_vs_m2_reproducibility_and_discriminating_signatures():
 
     r1 = run_hybrid_coassembly(cfg, mechanism="M1_capture")
     assert r1.overflow_count == 0
+
+    # 同时验证保留的完整 6 变量版配置亦可无缝运行
+    cfg_full = json.loads((ROOT / "configs" / "coassembly_oleate_nanotube_full.json").read_text())
+    cfg_full["hybrid"]["n_vesicles"] = 64
+    r_full = run_hybrid_coassembly(cfg_full, mechanism="M2_encapsulate")
+    assert r_full.vesicle_ode_mode == "full"
+    assert "env/bilayer_lipid" in r_full.bulk_ode
+    assert r_full.overflow_count == 0

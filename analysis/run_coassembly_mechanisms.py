@@ -34,6 +34,7 @@ from plugins.dna_nanotube.hybrid import MECHANISMS, run_hybrid_coassembly  # noq
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/coassembly_oleate_nanotube.json")
+    ap.add_argument("--ode-mode", choices=["minimal", "full"], default=None, help="油酸 ODE 模式（默认读取配置：minimal）")
     ap.add_argument("--quick", action="store_true", help="快速模式：减少样本囊泡数用于快速校验")
     ap.add_argument("--out", type=Path, default=ROOT / "output" / "analysis" / "coassembly_mechanisms")
     args = ap.parse_args()
@@ -52,9 +53,10 @@ def main() -> None:
     mech_meta: dict[str, dict] = {}
     for mech in MECHANISMS:
         t_m = time.time()
-        res = run_hybrid_coassembly(cfg, mechanism=mech)
+        res = run_hybrid_coassembly(cfg, mechanism=mech, vesicle_ode_mode=args.ode_mode)
         elapsed = time.time() - t_m
         mech_meta[mech] = {
+            "vesicle_ode_mode": res.vesicle_ode_mode,
             "overflow_count": res.overflow_count,
             "mean_events_per_vesicle": round(res.mean_events_per_vesicle, 2),
             "median_closure_time_min": round(float(pd.Series(res.t_close_s).median() / 60.0), 2),
@@ -81,6 +83,7 @@ def main() -> None:
                 cfg,
                 mechanism=mech,
                 state_overrides={"env/micelle_lipid": m0},
+                vesicle_ode_mode=args.ode_mode,
             )
             final = res.summary[-1]
             med_c = float(pd.Series(res.t_close_s).median() / 60.0)
