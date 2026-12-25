@@ -1,0 +1,46 @@
+experiment,t_s,field,time_label
+oleate_20261112_t_only,0.0,0h_1,0h
+oleate_20261112_t_only,0.0,0h_2,0h
+oleate_20261112_t_only,0.0,0h_3,0h
+oleate_20261112_t_only,0.0,0h_4,0h
+oleate_20261112_t_only,0.0,0h_5,0h
+oleate_20261112_t_only,1800.0,30 min_1,30 min
+oleate_20261112_t_only,1800.0,30 min_2,30 min
+oleate_20261112_t_only,1800.0,30 min_3,30 min
+oleate_20261112_t_only,1800.0,30 min_4,30 min
+oleate_20261112_t_only,3600.0,1h_1,1h
+oleate_20261112_t_only,3600.0,1h_2,1h
+oleate_20261112_t_only,3600.0,1h_3,1h
+oleate_20261112_t_only,3600.0,1h_4,1h
+oleate_20261112_1h_redo,3600.0,1h-redo_1,1h-redo
+oleate_20261112_1h_redo,3600.0,1h-redo_2,1h-redo
+oleate_20261112_1h_redo,3600.0,1h-redo_3,1h-redo
+oleate_20261112_1h_redo,3600.0,1h-redo_4,1h-redo
+oleate_20261112_t_only,7200.0,2h_1,2h
+oleate_20261112_t_only,7200.0,2h_2,2h
+oleate_20261112_t_only,7200.0,2h_3,2h
+oleate_20261112_t_only,7200.0,2h_4,2h
+oleate_20261112_t_only,7200.0,2h_5,2h
+oleate_20261112_t_only,7200.0,2h_6,2h
+oleate_20261112_t_only,7200.0,2h_7,2h
+oleate_20261112_t_only,14400.0,4h_1,4h
+oleate_20261112_t_only,14400.0,4h_2,4h
+oleate_20261112_t_only,14400.0,4h_3,4h
+oleate_20261112_t_only,14400.0,4h_4,4h
+oleate_20261112_t_only,14400.0,4h_5,4h
+oleate_20261112_t_only,14400.0,4h_6,4h
+oleate_20261112_t_only,28800.0,8h_1,8h
+oleate_20261112_t_only,28800.0,8h_2,8h
+oleate_20261112_t_only,28800.0,8h_3,8h
+oleate_20261112_t_only,28800.0,8h_4,8h
+oleate_20261112_t_only,28800.0,8h_5,8h
+oleate_20261112_t_only,64800.0,18h_1,18h
+oleate_20261112_t_only,64800.0,18h_2,18h
+oleate_20261112_t_only,64800.0,18h_3,18h
+oleate_20261112_t_only,64800.0,18h_4,18h
+oleate_20261112_t_only,64800.0,18h_5,18h
+oleate_20261112_t_only,86400.0,24h_1,24h
+oleate_20261112_t_only,86400.0,24h_2,24h
+oleate_20261112_t_only,86400.0,24h_3,24h
+oleate_20261112_t_only,86400.0,24h_4,24h
+oleate_20261112_t_only,86400.0,24h_5,24h

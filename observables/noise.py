@@ -29,6 +29,11 @@ def multinomial_loglik(prob: Array, counts: Array, eps: float = 1e-300) -> Array
     return jnp.sum(log_coef + jnp.sum(counts * jnp.log(prob + eps), axis=-1))
 
 
-def poisson_loglik(mean: Array, counts: Array) -> Array:
-    """每个视野检测到的囊泡数 ~ Poisson(mean)。"""
-    return jnp.sum(counts * jnp.log(mean) - mean - jax.scipy.special.gammaln(counts + 1))
+def poisson_loglik(mean: Array, counts: Array, mask: Array | None = None) -> Array:
+    """每个视野检测到的囊泡数 ~ Poisson(mean)；可选 mask 屏蔽不同时间点不等视野数的填充位。"""
+    safe_mean = jnp.where(counts > 0, jnp.maximum(mean, 1e-300), 1.0)
+    term = jnp.where(counts > 0, counts * jnp.log(safe_mean), 0.0)
+    ll = term - mean - jax.scipy.special.gammaln(counts + 1)
+    if mask is not None:
+        ll = jnp.where(mask > 0, ll, 0.0)
+    return jnp.sum(ll)

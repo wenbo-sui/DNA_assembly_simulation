@@ -176,3 +176,42 @@ def minimal_de_novo_vesiculation_rates(
     d_ves_lipid = r_form + r_grow
     d_ves_conc = j_birth_pM - r_fuse_pM
     return d_micelle, d_ves_lipid, j_birth_pM, d_ves_conc, v0_each
+
+
+def size_selective_aggregation_rates(
+    ves_lipid: Array,
+    ves_conc_pM: Array,
+    k_agg: Array,
+    a_lipid: Array,
+    d0_ves: Array,
+    sigma_ln_d: Array,
+) -> tuple[Array, Array, Array]:
+    """大粒径优先聚集/沉降脱悬损失：r_agg(D) = k_agg · (A / A0) = k_agg · (D / d0_ves)²。
+
+    物理依据：高盐电解质（如 TANa）静电屏蔽下的 Stokes 重力沉降与表面积成正比的絮凝脱悬
+    （Stokes 沉降速率 v_s ∝ D² ∝ A；Lee, Chen & Gieseke, Aerosol Sci. Technol. 3, 53–62, 1984；
+    Pratsinis, J. Colloid Interface Sci. 124, 416–427, 1988 对数正态双矩封闭）。
+    在保持总膜面积守恒的对数正态粒径分布 ln D ~ N(ln d_med, σ_ln_d²) 下：
+        E[A] = Ā，E[A²] = Ā² · exp(4·σ_ln_d²)，
+    因此单分散囊泡浓度与膜脂的精确矩汇项分别为：
+        (dC_ves/dt)_agg = −k_agg · (Ā / A0) · C_ves
+        (dL_ves/dt)_agg = −k_agg · (Ā / A0) · exp(4·σ_ln_d²) · L_ves
+        (dL_agg/dt)_agg = −(dL_ves/dt)_agg
+    总脂质 M + L_ves + L_agg 严格守恒；当 σ_ln_d > 0 时，大囊泡优先脱悬使在悬囊泡数与均面积同步回落。
+
+    返回 (d_ves_lipid_mM, d_ves_conc_pM, d_agg_lipid_mM)。
+    """
+    l_pos = jnp.clip(ves_lipid, 0.0, None)
+    c_pos = jnp.clip(ves_conc_pM, 0.0, None)
+
+    n_total = c_pos * 1e-9 * N_A
+    area_total = l_pos * a_lipid * N_A
+    a0 = jnp.pi * d0_ves**2
+    n_reg = 1e3  # 1/m³ 正则项，保证 t=0 全零状态处雅可比平滑有限且零状态严格不动
+    mean_area = area_total / (n_total + n_reg)
+    area_ratio = mean_area / jnp.maximum(a0, 1e-12)
+
+    moment2_factor = jnp.exp(4.0 * (sigma_ln_d**2))
+    loss_conc_pM = k_agg * area_ratio * c_pos
+    loss_lipid_mM = k_agg * area_ratio * moment2_factor * l_pos
+    return -loss_lipid_mM, -loss_conc_pM, loss_lipid_mM

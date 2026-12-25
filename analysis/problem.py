@@ -74,7 +74,10 @@ class InferenceProblem:
                 self.obs_times[name] = np.arange(0.0, t_end + 1e-9, step)
             if self.obs_times[name].max() > t_end + 1e-9:
                 raise WiringError(f"{name}: 观测时间超出模拟时长")
-        self.t_union = np.unique(np.concatenate(list(self.obs_times.values())))
+        if any(ts.min() < 0.0 for ts in self.obs_times.values()):
+            raise WiringError("观测时间不能为负")
+        # core.fused.solve 以 ts[0] 作为初始状态 y0 的起始时刻 t0；必须始终包含 t = 0.0
+        self.t_union = np.unique(np.concatenate([np.array([0.0]), *self.obs_times.values()]))
         self.data: pd.DataFrame | None = None
 
     # ---- 参数 ----
@@ -146,10 +149,20 @@ class InferenceProblem:
             cell_counts[k, ck["index"].astype(int).to_numpy()] = ck.value.to_numpy()
             fk = fields[np.isclose(fields.t_s, t)].sort_values("index")
             field_counts.append(fk.value.to_numpy())
-        n_fields = {len(f) for f in field_counts}
-        if len(n_fields) != 1:
-            raise ValueError(f"{exp_id}/{name}: 各时间点的视野数必须相同（得到 {sorted(n_fields)}）")
-        return {"cells": jnp.asarray(cell_counts), "fields": jnp.asarray(np.array(field_counts))}
+        lengths = [len(f) for f in field_counts]
+        if min(lengths) == 0:
+            raise ValueError(f"{exp_id}/{name}: 存在没有任何视野记录的观测时间点")
+        max_fields = max(lengths)
+        padded = np.zeros((len(times), max_fields), dtype=np.float64)
+        mask = np.zeros((len(times), max_fields), dtype=np.float64)
+        for k, fk in enumerate(field_counts):
+            padded[k, : len(fk)] = fk
+            mask[k, : len(fk)] = 1.0
+        return {
+            "cells": jnp.asarray(cell_counts),
+            "fields": jnp.asarray(padded),
+            "field_mask": jnp.asarray(mask),
+        }
 
     def microscopy_cell_probs(self, name: str, prob: Array) -> Array:
         """混入离群成分：一小部分被测对象（杂质、聚集体、分割错误）均匀落在所有格子。
@@ -169,7 +182,7 @@ class InferenceProblem:
         if self.is_microscopy(name):
             prob = self.microscopy_cell_probs(name, model["prob"])
             return noise.multinomial_loglik(prob, data["cells"]) + noise.poisson_loglik(
-                model["count"][:, None], data["fields"]
+                model["count"][:, None], data["fields"], mask=data.get("field_mask")
             )
         spec = self.observables[name]["noise"]
         if spec["model"] == "proportional_gaussian":
@@ -206,8 +219,20 @@ class InferenceProblem:
         return self.neg_loglik_z(z, data) - self.log_prior(z)
 
     def n_observations(self, role: str = "fit") -> int:
-        """观测点数；显微镜数据按“测量到的囊泡数 + 视野数”计。"""
-        ids = {e.id for e in self.experiments if e.role == role}
-        d = self.data[self.data.experiment.isin(ids)]
-        is_cells = d.observable.str.endswith("/cells")
-        return int(len(d[~is_cells]) + d[is_cells].value.sum())
+        """当前似然实际使用的观测点数；显微镜数据按“窗口内被测囊泡数 + 有效视野数”计。"""
+        data = self.data_arrays
+        total = 0
+        for exp in self.experiments:
+            if exp.role != role:
+                continue
+            for name in self.observables:
+                key = (exp.id, name)
+                if key not in data:
+                    continue
+                arr = data[key]
+                if self.is_microscopy(name):
+                    n_fields = int(jnp.sum(arr["field_mask"])) if "field_mask" in arr else int(arr["fields"].size)
+                    total += n_fields + int(jnp.sum(arr["cells"]))
+                else:
+                    total += int(arr.size)
+        return total

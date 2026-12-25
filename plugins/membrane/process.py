@@ -326,3 +326,49 @@ class MinimalDeNovoVesiculation:
             "ves/mean_area": mean_a,
             "ves/equiv_diameter": jnp.sqrt(jnp.maximum(mean_a, 0.0) / jnp.pi),
         }
+
+
+class SizeSelectiveAggregation:
+    """可组合的大囊泡优先絮凝/沉降脱悬过程（与 MinimalDeNovoVesiculation 或 DeNovoVesiculation 增量耦合）。
+
+    设计方案原则 1（组合优先）：不改动既有成囊过程与 core/，通过共享状态树增量耦合，
+    并将脱悬脂质记入 env/aggregated_lipid 以严格保持全体系总脂质守恒。
+    """
+
+    name = "membrane.size_selective_aggregation"
+    parameters = {
+        "k_agg": "1/s",
+        "a_lipid": "um**2",
+        "d0_ves": "um",
+        "sigma_ln_d": "dimensionless",
+    }
+    inputs = {
+        "ves/membrane_lipid": "mM",
+        "ves/conc": "pM",
+        "env/aggregated_lipid": "mM",
+    }
+    outputs = dict(inputs)
+    differentiable = True
+
+    def rhs(self, state: State, params: Params) -> State:
+        d_l, d_c, d_agg = physics.size_selective_aggregation_rates(
+            state["ves/membrane_lipid"],
+            state["ves/conc"],
+            params["k_agg"],
+            params["a_lipid"],
+            params["d0_ves"],
+            params["sigma_ln_d"],
+        )
+        return {
+            "ves/membrane_lipid": d_l,
+            "ves/conc": d_c,
+            "env/aggregated_lipid": d_agg,
+        }
+
+    def timescale(self, state: State, params: Params):
+        n_per_m3 = jnp.clip(state["ves/conc"], 0.0, None) * 1e-9 * physics.N_A
+        total_area = jnp.clip(state["ves/membrane_lipid"], 0.0, None) * params["a_lipid"] * physics.N_A
+        a0 = jnp.pi * params["d0_ves"] ** 2
+        mean_a = safe_ratio(total_area, n_per_m3, a0)
+        rate = params["k_agg"] * (mean_a / jnp.maximum(a0, 1e-12)) * jnp.exp(4.0 * params["sigma_ln_d"] ** 2)
+        return 1.0 / jnp.maximum(rate, 1e-12)

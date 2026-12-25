@@ -1,0 +1,181 @@
+{
+  "description": "油酸胶束自发成囊、膜生长与 Smoluchowski 囊泡融合宏观 ODE（精简 3 变量默认模型 MinimalDeNovoVesiculation）+ 配对 T/F 显微镜圆拟合观测模型（DeNovoMicroscopy）。对接 docs/VESICLE_METHOD_SHARE.md（0.158 µm/px 标准视场网格，最小检测半径 6 px 对应直径 1.896 µm，F score >= 0.5）。",
+  "seed": 42,
+  "processes": [
+    "plugins.membrane.process:MinimalDeNovoVesiculation",
+    {
+      "spec": "observables.microscopy:DeNovoMicroscopy",
+      "config": {
+        "diameter_edges_um": [
+          1.85,
+          2.25,
+          2.74,
+          3.34,
+          4.07,
+          4.96,
+          6.05,
+          7.37,
+          8.98,
+          10.95,
+          13.34,
+          16.26,
+          19.81,
+          24.14,
+          29.42,
+          35.85,
+          43.68,
+          53.23,
+          64.86,
+          79.04,
+          96.31
+        ],
+        "aspect_edges": [
+          1e-06,
+          1000000.0
+        ]
+      }
+    }
+  ],
+  "state": {
+    "env/micelle_lipid": {
+      "value": 5.0,
+      "unit": "mM"
+    },
+    "ves/membrane_lipid": {
+      "value": 0.0,
+      "unit": "mM"
+    },
+    "ves/conc": {
+      "value": 0.0,
+      "unit": "pM"
+    }
+  },
+  "params": {
+    "cac": {
+      "value": 0.15,
+      "unit": "mM",
+      "source": "literature",
+      "ref": "Budin, Bruckner & Szostak, J. Am. Chem. Soc. 131, 9628–9629 (2009), doi:10.1021/ja9029818"
+    },
+    "k_nuc_v": {
+      "value": 1.0e-7,
+      "unit": "1/s",
+      "source": "estimate",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199（无种子自发成核速率，多小时时间序列先验）",
+      "prior": {
+        "dist": "lognormal",
+        "median": 1.0e-7,
+        "sigma_log10": 2.0
+      }
+    },
+    "n_nuc_v": {
+      "value": 2.0,
+      "unit": "dimensionless",
+      "source": "literature",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199"
+    },
+    "k_mat": {
+      "value": 3.0e-5,
+      "unit": "1/(mM*s)",
+      "source": "estimate",
+      "ref": "Rasi, Mavelli & Luisi, J. Phys. Chem. B 107, 14068–14076 (2003), doi:10.1021/jp0277199（既有膜基质催化成囊速率）",
+      "prior": {
+        "dist": "lognormal",
+        "median": 3.0e-5,
+        "sigma_log10": 1.5
+      }
+    },
+    "k_inc": {
+      "value": 3.0e-5,
+      "unit": "1/(mM*s)",
+      "source": "estimate",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875（胶束并入既有囊泡扩膜生长速率）",
+      "prior": {
+        "dist": "lognormal",
+        "median": 3.0e-5,
+        "sigma_log10": 1.5
+      }
+    },
+    "k_fuse": {
+      "value": 5.0e4,
+      "unit": "1/(M*s)",
+      "source": "estimate",
+      "ref": "Nir, Bentz & Wilschut, Biochemistry 19, 6030–6036 (1980); Cheng & Luisi, J. Phys. Chem. B 107, 10940–10945 (2003)（等渗双分子囊泡碰撞融合速率）",
+      "prior": {
+        "dist": "lognormal",
+        "median": 5.0e4,
+        "sigma_log10": 2.0
+      }
+    },
+    "a_lipid": {
+      "value": 0.15,
+      "unit": "nm**2",
+      "source": "literature",
+      "ref": "Chen & Szostak, Biophys. J. 87, 988–998 (2004), doi:10.1529/biophysj.104.039875"
+    },
+    "d0_ves": {
+      "value": 2.2,
+      "unit": "um",
+      "source": "estimate",
+      "ref": "Blöchliger et al., J. Phys. Chem. B 102, 10383–10390 (1998)（自发闭合微米级油酸囊泡初始粒径）",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.8,
+        "high": 5.5
+      }
+    },
+    "sigma_ln_d": {
+      "value": 0.42,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "自发形成多分散油酸囊泡群体的对数粒径标准差",
+      "prior": {
+        "dist": "uniform",
+        "low": 0.12,
+        "high": 0.95
+      }
+    },
+    "det_d_min": {
+      "value": 2.0,
+      "unit": "um",
+      "source": "estimate",
+      "ref": "docs/VESICLE_METHOD_SHARE.md：T 图圆检测最小提案半径 6 px @ 0.158 µm/px = 1.896 µm，有效半检出阈值约 2.0 µm"
+    },
+    "det_d_width": {
+      "value": 0.25,
+      "unit": "um",
+      "source": "estimate",
+      "ref": "40× T/F 边缘强度与 F score 筛选在最小检测粒径附近的平滑过渡宽度"
+    },
+    "meas_sigma_d": {
+      "value": 0.08,
+      "unit": "dimensionless",
+      "source": "estimate",
+      "ref": "T 图环向边缘圆拟合的直径相对测量误差（约 8%）"
+    },
+    "field_volume": {
+      "value": 0.25,
+      "unit": "nL",
+      "source": "estimate",
+      "ref": "379.2 × 379.2 µm² 视场有效焦深/沉降取样体积（40× 焦深 ~1.7 µm 对应 ~0.25 nL；±8σ 物理边界 [0.0014, 43.4] nL 对应 0.01–302 µm 有效样品层厚，消除无体相转化率约束时的毫升级零耗竭尺度退化）",
+      "prior": {
+        "dist": "lognormal",
+        "median": 0.25,
+        "sigma_log10": 0.28
+      }
+    }
+  },
+  "solver": {
+    "method": "Kvaerno5",
+    "rtol": 1e-10,
+    "atol": 1e-14,
+    "max_steps": 30000
+  },
+  "time": {
+    "t_end": {
+      "value": 48,
+      "unit": "h"
+    },
+    "n_points": 193
+  }
+}
